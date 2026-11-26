@@ -9,6 +9,7 @@ use crate::{
     Response,
     conductor::Conductor,
     sink::{EngineSink, ReedlineSink},
+    update::{EngineUpdate, MidiUpdate},
     zmq_client::ZmqClient,
 };
 
@@ -53,20 +54,36 @@ pub async fn run<S: Shell + 'static>(
 
     tokio::task::yield_now().await;
 
-    let sink = ReedlineSink::new(printer.sender(), shell.sink_name());
-    tokio::spawn(async move {
-        while let Some(update) = handle.recv().await {
-            sink.emit(update);
-        }
-    });
-
     let mut client = ZmqClient::connect(&ctx, cmd_addr, pub_addr)?;
 
     shell.on_start();
 
     if std::io::stdin().is_terminal() {
+        let sink = ReedlineSink::new(printer.sender(), shell.sink_name());
+        tokio::spawn(async move {
+            while let Some(update) = handle.recv().await {
+                sink.emit(update);
+            }
+        });
         run_interactive(&shell, &mut client, printer).await;
     } else {
+        // Batch mode — consume EngineUpdates and write formatted output to
+        // stdout. No reedline, no ExternalPrinter — direct writeln! only.
+        tokio::spawn(async move {
+            let stdout = std::io::stdout();
+            while let Some(update) = handle.recv().await {
+                // Apply the same filters as ReedlineSink::emit.
+                match &update {
+                    EngineUpdate::Midi(MidiUpdate::EventDispatched { .. }) => continue,
+                    EngineUpdate::Transport(_) => continue,
+                    _ => {}
+                }
+                if let Some(line) = crate::format::format_update(&update) {
+                    let mut out = stdout.lock();
+                    writeln!(out, "{line}").ok();
+                }
+            }
+        });
         run_batch(&shell, &mut client).await;
     }
 
@@ -132,7 +149,14 @@ async fn run_batch<S: Shell>(shell: &S, client: &mut ZmqClient) {
             "" => {}
             _ => match shell.evaluate(client, &input).await {
                 Response::Output(msg) => writeln!(out, "{msg}").unwrap(),
-                Response::Empty => {}
+                Response::Empty => {
+                    // Command dispatched — yield to let the conductor respond
+                    // before reading the next line.
+                    drop(out);
+                    tokio::task::yield_now().await;
+                    tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
+                    out = stdout.lock();
+                }
                 Response::Exit(msg) => {
                     writeln!(out, "{msg}").unwrap();
                     break;
