@@ -10,6 +10,7 @@ predicates = "3"
 nu-plugin-test-support = "0.116"  # match your nu-plugin version exactly
 nu-protocol = { workspace = true }
 tokio = { workspace = true }
+anyhow    = { workspace = true }
 
 [dev-dependencies.mash-shell]
 path = "../crates/mash-shell"
