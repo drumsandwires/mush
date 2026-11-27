@@ -1,8 +1,8 @@
 use crate::MidiPlugin;
 use mush_core::transport::TransportCommand;
+use mush_core::update::{EngineUpdate, MidiUpdate};
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
 use nu_protocol::{LabeledError, Signature, Span, SyntaxShape, Type, Value};
-use std::path::PathBuf;
 
 pub struct Record;
 
@@ -12,6 +12,7 @@ impl SimplePluginCommand for Record {
     fn name(&self) -> &str {
         "midi record"
     }
+
     fn description(&self) -> &str {
         "Start MIDI recording"
     }
@@ -23,7 +24,7 @@ impl SimplePluginCommand for Record {
                 SyntaxShape::Filepath,
                 "Optional path to save the recording when stopped",
             )
-            .input_output_type(Type::Nothing, Type::String)
+            .input_output_type(Type::Nothing, Type::Nothing)
     }
 
     fn run(
@@ -38,32 +39,30 @@ impl SimplePluginCommand for Record {
 
         let path: Option<String> = call.opt(0)?;
         let path = path
-            .map(|s| -> Result<PathBuf, LabeledError> {
-                let p = PathBuf::from(&s);
-                if p.is_absolute() {
-                    Ok(p)
-                } else {
-                    let cwd = engine
-                        .get_current_dir()
-                        .map_err(|e| LabeledError::new(e.to_string()))?;
-                    Ok(PathBuf::from(cwd).join(p))
-                }
-            })
+            .map(|s| crate::path::resolve_path(&s, engine))
             .transpose()?;
 
         let mut client = plugin.client.lock().expect("client lock poisoned");
         let mut handle = plugin.handle.lock().expect("handle lock poisoned");
+
         plugin
             .rt
             .block_on(client.send_command(&TransportCommand::Record { start: true, path }))
             .map_err(|e| LabeledError::new(e.to_string()))?;
 
         let update = plugin.rt.block_on(handle.recv());
-        let s = update
-            .and_then(|u| mush_core::format::format_update(&u))
-            .unwrap_or_else(|| "ok".to_string());
 
-        tracing::debug!(result = %s, "record: done");
-        Ok(Value::string(s, Span::unknown()))
+        match update {
+            Some(EngineUpdate::Midi(MidiUpdate::RecordStarted)) => {
+                tracing::debug!("record: started");
+                Ok(Value::nothing(Span::unknown()))
+            }
+            Some(EngineUpdate::Midi(MidiUpdate::Error(e))) => {
+                Err(LabeledError::new(e).with_label("MIDI error", call.head))
+            }
+            _ => Err(LabeledError::new("unexpected response from conductor")
+                .with_label("here", call.head)),
+        }
     }
 }
+

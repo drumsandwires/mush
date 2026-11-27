@@ -1,4 +1,5 @@
 mod commands;
+mod path;
 
 use mush_core::subscription::SubscriptionHandle;
 use mush_core::zmq_client::ZmqClient;

@@ -1,6 +1,7 @@
 use mush_core::transport::TransportCommand;
+use mush_core::update::{EngineUpdate, MidiUpdate};
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
-use nu_protocol::{LabeledError, Signature, Span, SyntaxShape, Type, Value};
+use nu_protocol::{LabeledError, Record, Signature, Span, SyntaxShape, Type, Value};
 
 use crate::MidiPlugin;
 
@@ -12,18 +13,22 @@ impl SimplePluginCommand for PortIn {
     fn name(&self) -> &str {
         "midi port in"
     }
+
     fn description(&self) -> &str {
-        "Set the active MIDI input port by name, index, or substring"
+        "Get or set the active MIDI input port. Without argument: show current. With argument: set by name or substring."
     }
 
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .optional(
-                "selector",
+                "port",
                 SyntaxShape::String,
-                "Port name, integer index, or substring; omit to clear",
+                "Port name or substring to set; omit to get current assignment",
             )
-            .input_output_type(Type::Nothing, Type::String)
+            .input_output_types(vec![
+                (Type::Nothing, Type::Record(vec![].into())), // get
+                (Type::Nothing, Type::Nothing),               // set
+            ])
     }
 
     fn run(
@@ -37,6 +42,7 @@ impl SimplePluginCommand for PortIn {
         tracing::debug!("port in: run");
 
         let selector: Option<String> = call.opt(0)?;
+        let is_set = selector.is_some();
 
         let mut client = plugin.client.lock().expect("client lock poisoned");
         let mut handle = plugin.handle.lock().expect("handle lock poisoned");
@@ -47,11 +53,25 @@ impl SimplePluginCommand for PortIn {
             .map_err(|e| LabeledError::new(e.to_string()))?;
 
         let update = plugin.rt.block_on(handle.recv());
-        let s = update
-            .and_then(|u| mush_core::format::format_update(&u))
-            .unwrap_or_else(|| "no response".to_string());
 
-        tracing::debug!(result = %s, "port in: done");
-        Ok(Value::string(s, Span::unknown()))
+        match update {
+            // get — no arg supplied, conductor returns current assignment
+            Some(EngineUpdate::Midi(MidiUpdate::ActiveInputPort(port))) if !is_set => {
+                let mut record = Record::new();
+                record.push("in", Value::string(port.unwrap_or_default(), Span::unknown()));
+                tracing::debug!("port in: get done");
+                Ok(Value::record(record, Span::unknown()))
+            }
+            // set — arg supplied, conductor acks with ActiveInputPort
+            Some(EngineUpdate::Midi(MidiUpdate::ActiveInputPort(_))) if is_set => {
+                tracing::debug!("port in: set done");
+                Ok(Value::nothing(Span::unknown()))
+            }
+            Some(EngineUpdate::Midi(MidiUpdate::Error(e))) => {
+                Err(LabeledError::new(e).with_label("MIDI error", call.head))
+            }
+            _ => Err(LabeledError::new("unexpected response from conductor")
+                .with_label("here", call.head)),
+        }
     }
 }

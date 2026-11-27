@@ -50,7 +50,6 @@ fn plugin_test(plugin: MidiPlugin) -> Result<PluginTest, Box<dyn std::error::Err
 
 // ── SP-9-9 midi ports ────────────────────────────────────────────────────────
 
-#[ignore = "requires live Conductor — run manually on a dev machine"]
 #[test]
 fn test_nu_midi_ports_returns_list() -> Result<(), Box<dyn std::error::Error>> {
     let result = plugin_test(make_plugin()?)?
@@ -64,7 +63,6 @@ fn test_nu_midi_ports_returns_list() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-#[ignore = "requires live Conductor — run manually on a dev machine"]
 #[test]
 fn test_nu_midi_ports_records_have_expected_columns() -> Result<(), Box<dyn std::error::Error>> {
     let result = plugin_test(make_plugin()?)?
@@ -89,7 +87,6 @@ fn test_nu_midi_ports_records_have_expected_columns() -> Result<(), Box<dyn std:
 
 // ── SP-9-10 midi play pipeline ────────────────────────────────────────────────
 
-#[ignore = "requires live Conductor — run manually on a dev machine"]
 #[test]
 fn test_nu_midi_play_ok() -> Result<(), Box<dyn std::error::Error>> {
     let mut pt = plugin_test(make_plugin()?)?;
@@ -104,7 +101,6 @@ fn test_nu_midi_play_ok() -> Result<(), Box<dyn std::error::Error>> {
 
 // ── SP-9-2 midi ports (nu) ────────────────────────────────────────────────────
 
-#[ignore = "requires live Conductor — run manually on a dev machine"]
 #[test]
 fn test_nu_midi_port_get_ok() -> Result<(), Box<dyn std::error::Error>> {
     let result = plugin_test(make_plugin()?)?
@@ -121,11 +117,9 @@ fn test_nu_midi_port_get_ok() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-#[ignore = "requires live Conductor — run manually on a dev machine"]
 #[test]
 fn test_nu_midi_port_set_invalid_err() -> Result<(), Box<dyn std::error::Error>> {
-    let result = plugin_test(make_plugin()?)?
-        .eval("midi port out \"nonexistent port xyz\"");
+    let result = plugin_test(make_plugin()?)?.eval("midi port out \"nonexistent port xyz\"");
 
     assert!(result.is_err(), "expected an error for unknown port");
     Ok(())
@@ -133,49 +127,39 @@ fn test_nu_midi_port_set_invalid_err() -> Result<(), Box<dyn std::error::Error>>
 
 // ── SP-9-5 load .mid ─────────────────────────────────────────────────────────
 
-#[ignore = "requires live Conductor — run manually on a dev machine"]
 #[test]
 fn test_nu_midi_load_mid_ok() -> Result<(), Box<dyn std::error::Error>> {
-    plugin_test(make_plugin()?)?
-        .eval("midi load fixtures/test.mid")?;
+    plugin_test(make_plugin()?)?.eval("midi load fixtures/test.mid")?;
     Ok(())
 }
 
 // ── SP-9-6 load .mudl ────────────────────────────────────────────────────────
 
-#[ignore = "requires live Conductor — run manually on a dev machine"]
 #[test]
 fn test_nu_midi_load_mudl_ok() -> Result<(), Box<dyn std::error::Error>> {
-    plugin_test(make_plugin()?)?
-        .eval("midi load fixtures/test.mudl")?;
+    plugin_test(make_plugin()?)?.eval("midi load fixtures/test.mudl")?;
     Ok(())
 }
 
 // ── SP-9-8 stop ──────────────────────────────────────────────────────────────
 
-#[ignore = "requires live Conductor — run manually on a dev machine"]
 #[test]
 fn test_nu_midi_stop_no_play_ok() -> Result<(), Box<dyn std::error::Error>> {
-    plugin_test(make_plugin()?)?
-        .eval("midi stop")?;
+    plugin_test(make_plugin()?)?.eval("midi stop")?;
     Ok(())
 }
 
 // ── SP-9-11 send ─────────────────────────────────────────────────────────────
 
-#[ignore = "requires live Conductor — run manually on a dev machine"]
 #[test]
 fn test_nu_midi_send_ok() -> Result<(), Box<dyn std::error::Error>> {
-    plugin_test(make_plugin()?)?
-        .eval("midi send note-on 1 60 100")?;
+    plugin_test(make_plugin()?)?.eval("midi send NoteOn C4 mf")?;
     Ok(())
 }
 
-#[ignore = "requires live Conductor — run manually on a dev machine"]
 #[test]
 fn test_nu_midi_send_invalid_err() -> Result<(), Box<dyn std::error::Error>> {
-    let result = plugin_test(make_plugin()?)?
-        .eval("midi send garbage");
+    let result = plugin_test(make_plugin()?)?.eval("midi send garbage");
 
     assert!(result.is_err(), "expected an error for invalid send args");
     Ok(())
@@ -183,12 +167,13 @@ fn test_nu_midi_send_invalid_err() -> Result<(), Box<dyn std::error::Error>> {
 
 // ── SP-9-14 save .mudl ───────────────────────────────────────────────────────
 
-#[ignore = "requires live Conductor — run manually on a dev machine"]
 #[test]
 fn test_nu_midi_save_mudl_ok() -> Result<(), Box<dyn std::error::Error>> {
     let out = std::env::temp_dir().join("nu-plugin-test-out.mudl");
-    plugin_test(make_plugin()?)?
-        .eval(&format!("midi load fixtures/test.mid; midi save {}", out.display()))?;
+    plugin_test(make_plugin()?)?.eval(&format!(
+        "midi load fixtures/test.mid; midi save {}",
+        out.display()
+    ))?;
     assert!(out.exists(), "output file not written");
     assert!(out.metadata()?.len() > 0, "output file is empty");
     let _ = std::fs::remove_file(&out);
@@ -197,14 +182,16 @@ fn test_nu_midi_save_mudl_ok() -> Result<(), Box<dyn std::error::Error>> {
 
 // ── SP-9-15 save .mid ────────────────────────────────────────────────────────
 
-#[ignore = "requires live Conductor — run manually on a dev machine"]
 #[test]
 fn test_nu_midi_save_mid_ok() -> Result<(), Box<dyn std::error::Error>> {
     let out = std::env::temp_dir().join("nu-plugin-test-out.mid");
-    plugin_test(make_plugin()?)?
-        .eval(&format!("midi load fixtures/test.mid; midi save {}", out.display()))?;
+    plugin_test(make_plugin()?)?.eval(&format!(
+        "midi load fixtures/test.mid; midi save {}",
+        out.display()
+    ))?;
     assert!(out.exists(), "output file not written");
     assert!(out.metadata()?.len() > 0, "output file is empty");
     let _ = std::fs::remove_file(&out);
     Ok(())
 }
+

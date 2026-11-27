@@ -5,6 +5,7 @@
 //
 // EngineSink trait (this file)   — engine → display
 //                                  "what should be shown to the user?"
+#[allow(unused_imports)]
 use crate::update::{EngineUpdate, MidiUpdate};
 
 /// Receives EngineUpdates from the EngineMonitor and presents
