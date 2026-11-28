@@ -3793,6 +3793,7 @@ dependencies = [
  "mush-shell",
  "nu-plugin-test-support",
  "nu-protocol",
+ "nu_plugin_live_audio",
  "nu_plugin_midi",
  "predicates",
  "tokio",

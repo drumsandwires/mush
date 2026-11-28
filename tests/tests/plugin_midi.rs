@@ -194,4 +194,3 @@ fn test_nu_midi_save_mid_ok() -> Result<(), Box<dyn std::error::Error>> {
     let _ = std::fs::remove_file(&out);
     Ok(())
 }
-
