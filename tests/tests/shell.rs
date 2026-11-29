@@ -236,6 +236,12 @@ fn test_mu_send_invalid_err() {
         );
 }
 
+// ── SP-9-12 monitor ───────────────────────────────────────────────────────────
+// TODO: monitor launches a raw-mode TUI that reads keypresses from the TTY,
+// not from stdin. write_stdin() cannot drive it. Proper testing requires a
+// PTY harness such as expectrl. Tracked in #117.
+// Plugin-side also blocked by #116.
+
 // ── SP-9-14 save song.mudl ────────────────────────────────────────────────────
 
 #[test]
