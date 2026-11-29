@@ -25,7 +25,33 @@ fn fixture(name: &str) -> String {
 }
 
 // ── SP-9-1 version ───────────────────────────────────────────────────────────
-// Covered by existing trycmd banner tests.
+
+#[test]
+fn test_mi_version() {
+    mish()
+        .write_stdin("version\nquit\n")
+        .assert()
+        .success()
+        .stdout(pstr::is_match(r"\d+\.\d+\.\d+").unwrap());
+}
+
+#[test]
+fn test_ma_version() {
+    mash()
+        .write_stdin("version\nquit\n")
+        .assert()
+        .success()
+        .stdout(pstr::is_match(r"\d+\.\d+\.\d+").unwrap());
+}
+
+#[test]
+fn test_mu_version() {
+    mush()
+        .write_stdin("version\nquit\n")
+        .assert()
+        .success()
+        .stdout(pstr::is_match(r"\d+\.\d+\.\d+").unwrap());
+}
 
 // ── SP-9-2 ports ─────────────────────────────────────────────────────────────
 

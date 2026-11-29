@@ -86,6 +86,35 @@ fn test_nu_midi_port_set_invalid_err() -> Result<(), Box<dyn std::error::Error>>
     assert!(result.is_err(), "expected an error for unknown port");
     Ok(())
 }
+#[test]
+fn test_nu_midi_ports_returns_list() -> Result<(), Box<dyn std::error::Error>> {
+    let mut pt = plugin_test(make_plugin()?)?;
+    let result = pt.eval("midi ports")?.into_value(Span::test_data())?;
+    assert!(
+        matches!(result, Value::List { .. }),
+        "expected a list, got: {result:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_nu_midi_ports_records_have_expected_columns() -> Result<(), Box<dyn std::error::Error>> {
+    let mut pt = plugin_test(make_plugin()?)?;
+    let result = pt.eval("midi ports")?.into_value(Span::test_data())?;
+    if let Value::List { vals, .. } = result {
+        for row in vals {
+            if let Value::Record { val, .. } = row {
+                assert!(val.get("direction").is_some(), "missing column: direction");
+                assert!(val.get("name").is_some(), "missing column: name");
+            } else {
+                panic!("expected record rows, got: {row:?}");
+            }
+        }
+    } else {
+        panic!("expected a list");
+    }
+    Ok(())
+}
 
 // ── SP-9-4 midi port set ──────────────────────────────────────────────────────
 
