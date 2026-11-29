@@ -5,7 +5,6 @@ edition.workspace = true
 
 [dependencies]
 thiserror = { workspace = true }
-anyhow    = { workspace = true }
 
 [dev-dependencies]
 # no extra deps — all tests use only the crate itself
