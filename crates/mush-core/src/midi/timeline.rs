@@ -1,5 +1,11 @@
+use crate::midi::types::MidiLoadError;
 use crate::timeline::TimelineEvent;
 use midly::{MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
+use mush_midi_codec::constants::{
+    DEFAULT_US_PER_BEAT, MICROS_PER_MINUTE, PITCH_BEND_CENTER, STATUS_CONTROL_CHANGE,
+    STATUS_NOTE_OFF, STATUS_NOTE_ON, STATUS_PITCH_BEND, STATUS_PROGRAM_CHANGE,
+};
+
 use std::path::Path;
 
 /// The data carried by a timeline event.
@@ -26,7 +32,7 @@ pub fn load_midi(
     path: &Path,
     sample_rate: u32,
     initial_bpm: f64,
-) -> Result<(Vec<TimelineEvent<MidiPayload>>, u16), Box<dyn std::error::Error>> {
+) -> Result<(Vec<TimelineEvent<MidiPayload>>, u16), MidiLoadError> {
     let bytes = std::fs::read(path)?;
     load_midi_bytes(&bytes, sample_rate, initial_bpm)
 }
@@ -37,7 +43,7 @@ fn smf_to_timeline(
     smf: Smf,
     sample_rate: u32,
     initial_bpm: f64,
-) -> Result<(Vec<TimelineEvent<MidiPayload>>, u16), Box<dyn std::error::Error>> {
+) -> (Vec<TimelineEvent<MidiPayload>>, u16) {
     let ticks_per_beat = match smf.header.timing {
         Timing::Metrical(tpb) => tpb.as_int(),
         Timing::Timecode(fps, subframe) => (fps.as_f32() * subframe as f32) as u16,
@@ -63,7 +69,7 @@ fn smf_to_timeline(
                 }
                 TrackEventKind::Meta(MetaMessage::Tempo(us_per_beat)) => {
                     let sample_pos = tempo_map.ticks_to_samples(absolute_tick);
-                    let bpm = 60_000_000.0 / us_per_beat.as_int() as f64;
+                    let bpm = MICROS_PER_MINUTE / us_per_beat.as_int() as f64;
                     tempo_map.add_change(absolute_tick, us_per_beat.as_int() as u64);
                     events.push(TimelineEvent {
                         sample_pos,
@@ -76,7 +82,7 @@ fn smf_to_timeline(
     }
 
     events.sort_by_key(|e| e.sample_pos);
-    Ok((events, ticks_per_beat))
+    (events, ticks_per_beat)
 }
 
 //// Build a sample-accurate timeline from raw MIDI bytes.
@@ -97,9 +103,9 @@ pub fn load_midi_bytes(
     bytes: &[u8],
     sample_rate: u32,
     initial_bpm: f64,
-) -> Result<(Vec<TimelineEvent<MidiPayload>>, u16), Box<dyn std::error::Error>> {
+) -> Result<(Vec<TimelineEvent<MidiPayload>>, u16), MidiLoadError> {
     let smf = Smf::parse(bytes)?;
-    smf_to_timeline(smf, sample_rate, initial_bpm)
+    Ok(smf_to_timeline(smf, sample_rate, initial_bpm))
 }
 
 /// Load a `.mudl` KDL file and build its timeline.
@@ -111,7 +117,18 @@ pub fn load_mudl(
     let text = std::fs::read_to_string(path)?;
     let doc: kdl::KdlDocument = text.parse()?;
     let smf = mudld::kdl_to_smf(&doc)?;
-    smf_to_timeline(smf, sample_rate, initial_bpm)
+    Ok(smf_to_timeline(smf, sample_rate, initial_bpm))
+}
+
+/// A single tempo segment on the tempo map.
+#[derive(Debug, Clone, Copy)]
+struct TempoChange {
+    /// Absolute tick position where this tempo takes effect.
+    at_tick: u64,
+    /// Tempo in microseconds per beat.
+    us_per_beat: u64,
+    /// Absolute sample position at the start of this segment.
+    base_samples: f64,
 }
 
 /// Tracks tempo changes and converts tick positions to sample positions.
@@ -121,18 +138,21 @@ pub fn load_mudl(
 /// segment. TempoMap accumulates these segments as changes are
 /// encountered during parsing.
 struct TempoMap {
-    /// Each entry: (absolute_tick, us_per_beat, samples_at_this_tick)
-    /// Sorted by absolute_tick ascending.
-    changes: Vec<(u64, u64, f64)>,
+    /// Sorted by `at_tick` ascending.
+    changes: Vec<TempoChange>,
     ticks_per_beat: u64,
     sample_rate: u32,
 }
 
 impl TempoMap {
     fn new(initial_bpm: f64, ticks_per_beat: u64, sample_rate: u32) -> Self {
-        let initial_us = (60_000_000.0 / initial_bpm) as u64;
+        let initial_us = (MICROS_PER_MINUTE / initial_bpm) as u64;
         Self {
-            changes: vec![(0, initial_us, 0.0)],
+            changes: vec![TempoChange {
+                at_tick: 0,
+                us_per_beat: initial_us,
+                base_samples: 0.0,
+            }],
             ticks_per_beat,
             sample_rate,
         }
@@ -140,26 +160,33 @@ impl TempoMap {
 
     /// Register a tempo change at a given absolute tick position.
     fn add_change(&mut self, at_tick: u64, us_per_beat: u64) {
-        let samples_at_change = self.ticks_to_samples(at_tick);
-        self.changes
-            .push((at_tick, us_per_beat, samples_at_change as f64));
+        let base_samples = self.ticks_to_samples(at_tick) as f64;
+        self.changes.push(TempoChange {
+            at_tick,
+            us_per_beat,
+            base_samples,
+        });
     }
 
     /// Convert an absolute tick position to an absolute sample position.
     fn ticks_to_samples(&self, absolute_tick: u64) -> u64 {
-        let (base_tick, us_per_beat, base_samples) = self
+        let change = self
             .changes
             .iter()
             .rev()
-            .find(|(tick, _, _)| *tick <= absolute_tick)
+            .find(|c| c.at_tick <= absolute_tick)
             .copied()
-            .unwrap_or((0, 500_000, 0.0));
+            .unwrap_or(TempoChange {
+                at_tick: 0,
+                us_per_beat: DEFAULT_US_PER_BEAT,
+                base_samples: 0.0,
+            });
 
-        let ticks_since_change = absolute_tick - base_tick;
-        let samples_per_tick = (us_per_beat as f64 / self.ticks_per_beat as f64)
+        let ticks_since_change = absolute_tick - change.at_tick;
+        let samples_per_tick = (change.us_per_beat as f64 / self.ticks_per_beat as f64)
             * (self.sample_rate as f64 / 1_000_000.0);
 
-        (base_samples + ticks_since_change as f64 * samples_per_tick) as u64
+        (change.base_samples + ticks_since_change as f64 * samples_per_tick) as u64
     }
 }
 
@@ -167,18 +194,25 @@ impl TempoMap {
 /// Returns None for messages we do not handle at MVP.
 fn midi_message_to_payload(channel: u8, message: MidiMessage) -> Option<MidiPayload> {
     let bytes = match message {
-        MidiMessage::NoteOn { key, vel } => [0x90 | channel, key.as_int(), vel.as_int()],
-        MidiMessage::NoteOff { key, vel } => [0x80 | channel, key.as_int(), vel.as_int()],
-        MidiMessage::Controller { controller, value } => {
-            [0xB0 | channel, controller.as_int(), value.as_int()]
+        MidiMessage::NoteOn { key, vel } => [STATUS_NOTE_ON | channel, key.as_int(), vel.as_int()],
+        MidiMessage::NoteOff { key, vel } => {
+            [STATUS_NOTE_OFF | channel, key.as_int(), vel.as_int()]
         }
-        MidiMessage::ProgramChange { program } => [0xC0 | channel, program.as_int(), 0],
+        MidiMessage::Controller { controller, value } => [
+            STATUS_CONTROL_CHANGE | channel,
+            controller.as_int(),
+            value.as_int(),
+        ],
+        MidiMessage::ProgramChange { program } => {
+            [STATUS_PROGRAM_CHANGE | channel, program.as_int(), 0]
+        }
         MidiMessage::PitchBend { bend } => {
-            let value = (bend.as_int() + 8192) as u16;
+            let value = (bend.as_int() + PITCH_BEND_CENTER) as u16;
             let lsb = (value & 0x7F) as u8;
             let msb = ((value >> 7) & 0x7F) as u8;
-            [0xE0 | channel, lsb, msb]
+            [STATUS_PITCH_BEND | channel, lsb, msb]
         }
+
         // Aftertouch, SysEx, etc. — deferred to Phase 2
         _ => return None,
     };

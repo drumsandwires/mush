@@ -64,7 +64,7 @@ pub fn format_update(update: &EngineUpdate) -> Option<String> {
             None => "MIDI input port: (none selected)".into(),
         }),
 
-        EngineUpdate::Midi(MidiUpdate::LoadMudlAck(path)) => Some(format!("✓ loaded {path}")),
+        EngineUpdate::Midi(MidiUpdate::LoadDatafileAck(path)) => Some(format!("✓ loaded {path}")),
         EngineUpdate::Midi(MidiUpdate::SaveAck(path)) => Some(format!("✓ saved {path}")),
         EngineUpdate::Midi(MidiUpdate::RecordStarted) => Some("⏺ recording started".into()),
         EngineUpdate::Midi(MidiUpdate::RecordSaved(path, count)) => {
@@ -225,7 +225,7 @@ mod tests {
 
     #[test]
     fn load_mudl_ack_formats() {
-        let u = EngineUpdate::Midi(MidiUpdate::LoadMudlAck("song.mudl".into()));
+        let u = EngineUpdate::Midi(MidiUpdate::LoadDatafileAck("song.mudl".into()));
         assert_eq!(format_update(&u), Some("✓ loaded song.mudl".into()));
     }
 

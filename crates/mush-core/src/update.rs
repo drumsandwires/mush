@@ -71,7 +71,11 @@ pub enum MidiUpdate {
 
     /// Acknowledgement that a .mudl file was loaded successfully.
     /// Payload is the path as a display string.
-    LoadMudlAck(String),
+    // LoadMudlAck(String),
+
+    /// Acknowledgement that a .mid/.mudl file was loaded successfully.
+    /// Payload is the path as a display string.
+    LoadDatafileAck(String),
 
     /// Capture started successfully — MIDI input is now open and recording.
     RecordStarted,

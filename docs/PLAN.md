@@ -299,7 +299,7 @@
 - [x] 8.0.5  Update `trycmd` snapshots — `mish-shell`
 - [x] 8.0.6  Update `trycmd` snapshots — `mash-shell`
 - [x] 8.0.7  Update `trycmd` snapshots — `mush-shell`
-- [x] 8.0.8  Add `EngineUpdate::Midi(MidiUpdate::LoadMudlAck)` variant
+- [x] 8.0.8  Add `EngineUpdate::Midi(MidiUpdate::LoadDatafileAck)` variant
 
 ### 8.1 `nu_plugin_midi` Migration — Structural ✅ Complete
 
@@ -412,9 +412,9 @@ This is the critical path. All of 8.1 and 8.2 unblock once this is done.
 - [x] `handle_command(QueueEvent(event))` → append to timeline,
   sort by `beat`
 - [x] `handle_command(LoadMidi(path))` → parse via `midly`
-  → populate timeline → emit `MidiUpdate::LoadMudlAck`
+  → populate timeline → emit `MidiUpdate::LoadDatafileAck`
 - [x] `handle_command(LoadMudl(path))` → parse KDL
-  → populate timeline → emit `MidiUpdate::LoadMudlAck`
+  → populate timeline → emit `MidiUpdate::LoadDatafileAck`
 
 #### 8.3.6 Add MIDI output to `Conductor`
 

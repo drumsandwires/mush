@@ -14,6 +14,13 @@ pub trait HasSamplePos {
     fn sample_pos(&self) -> u64;
 }
 
+/// A MIDI time signature.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct TimeSignature {
+    pub numerator: u8,
+    pub denominator: u8,
+}
+
 /// Non-real-time project metadata.
 /// Written once at load time, read for display only.
 /// Never accessed from the audio callback.
@@ -22,8 +29,7 @@ pub struct ProjectMeta {
     pub title: String,
     pub artist: String,
     pub bpm: f64,
-    pub time_sig_num: u8,
-    pub time_sig_denom: u8,
+    pub time_sig: TimeSignature,
 }
 
 /// A single MIDI event, as received from a Nushell pipeline.
