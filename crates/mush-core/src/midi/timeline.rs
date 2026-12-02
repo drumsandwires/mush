@@ -1,9 +1,11 @@
+use crate::midi::types::MidiLoadError;
 use crate::timeline::TimelineEvent;
 use midly::{MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
 use mush_midi_codec::constants::{
     DEFAULT_US_PER_BEAT, MICROS_PER_MINUTE, PITCH_BEND_CENTER, STATUS_CONTROL_CHANGE,
     STATUS_NOTE_OFF, STATUS_NOTE_ON, STATUS_PITCH_BEND, STATUS_PROGRAM_CHANGE,
 };
+
 use std::path::Path;
 
 /// The data carried by a timeline event.
@@ -30,7 +32,7 @@ pub fn load_midi(
     path: &Path,
     sample_rate: u32,
     initial_bpm: f64,
-) -> Result<(Vec<TimelineEvent<MidiPayload>>, u16), Box<dyn std::error::Error>> {
+) -> Result<(Vec<TimelineEvent<MidiPayload>>, u16), MidiLoadError> {
     let bytes = std::fs::read(path)?;
     load_midi_bytes(&bytes, sample_rate, initial_bpm)
 }
@@ -41,7 +43,7 @@ fn smf_to_timeline(
     smf: Smf,
     sample_rate: u32,
     initial_bpm: f64,
-) -> Result<(Vec<TimelineEvent<MidiPayload>>, u16), Box<dyn std::error::Error>> {
+) -> (Vec<TimelineEvent<MidiPayload>>, u16) {
     let ticks_per_beat = match smf.header.timing {
         Timing::Metrical(tpb) => tpb.as_int(),
         Timing::Timecode(fps, subframe) => (fps.as_f32() * subframe as f32) as u16,
@@ -80,7 +82,7 @@ fn smf_to_timeline(
     }
 
     events.sort_by_key(|e| e.sample_pos);
-    Ok((events, ticks_per_beat))
+    (events, ticks_per_beat)
 }
 
 //// Build a sample-accurate timeline from raw MIDI bytes.
@@ -101,9 +103,9 @@ pub fn load_midi_bytes(
     bytes: &[u8],
     sample_rate: u32,
     initial_bpm: f64,
-) -> Result<(Vec<TimelineEvent<MidiPayload>>, u16), Box<dyn std::error::Error>> {
+) -> Result<(Vec<TimelineEvent<MidiPayload>>, u16), MidiLoadError> {
     let smf = Smf::parse(bytes)?;
-    smf_to_timeline(smf, sample_rate, initial_bpm)
+    Ok(smf_to_timeline(smf, sample_rate, initial_bpm))
 }
 
 /// Load a `.mudl` KDL file and build its timeline.
@@ -115,7 +117,7 @@ pub fn load_mudl(
     let text = std::fs::read_to_string(path)?;
     let doc: kdl::KdlDocument = text.parse()?;
     let smf = mudld::kdl_to_smf(&doc)?;
-    smf_to_timeline(smf, sample_rate, initial_bpm)
+    Ok(smf_to_timeline(smf, sample_rate, initial_bpm))
 }
 
 /// A single tempo segment on the tempo map.
