@@ -14,6 +14,8 @@
 //! assert_eq!(s, "NoteOn C4 mf");
 //! ```
 
+pub mod constants;
+
 mod error;
 mod format;
 mod note;

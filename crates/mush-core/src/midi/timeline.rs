@@ -1,5 +1,9 @@
 use crate::timeline::TimelineEvent;
 use midly::{MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
+use mush_midi_codec::constants::{
+    DEFAULT_US_PER_BEAT, MICROS_PER_MINUTE, PITCH_BEND_CENTER, STATUS_CONTROL_CHANGE,
+    STATUS_NOTE_OFF, STATUS_NOTE_ON, STATUS_PITCH_BEND, STATUS_PROGRAM_CHANGE,
+};
 use std::path::Path;
 
 /// The data carried by a timeline event.
@@ -113,8 +117,6 @@ pub fn load_mudl(
     let smf = mudld::kdl_to_smf(&doc)?;
     smf_to_timeline(smf, sample_rate, initial_bpm)
 }
-const DEFAULT_US_PER_BEAT: u64 = 500_000; // 120 BPM
-const MICROS_PER_MINUTE: f64 = 60_000_000.0;
 
 /// Tracks tempo changes and converts tick positions to sample positions.
 ///
@@ -168,17 +170,23 @@ impl TempoMap {
 /// Returns None for messages we do not handle at MVP.
 fn midi_message_to_payload(channel: u8, message: MidiMessage) -> Option<MidiPayload> {
     let bytes = match message {
-        MidiMessage::NoteOn { key, vel } => [0x90 | channel, key.as_int(), vel.as_int()],
-        MidiMessage::NoteOff { key, vel } => [0x80 | channel, key.as_int(), vel.as_int()],
-        MidiMessage::Controller { controller, value } => {
-            [0xB0 | channel, controller.as_int(), value.as_int()]
+        MidiMessage::NoteOn { key, vel } => [STATUS_NOTE_ON | channel, key.as_int(), vel.as_int()],
+        MidiMessage::NoteOff { key, vel } => {
+            [STATUS_NOTE_OFF | channel, key.as_int(), vel.as_int()]
         }
-        MidiMessage::ProgramChange { program } => [0xC0 | channel, program.as_int(), 0],
+        MidiMessage::Controller { controller, value } => [
+            STATUS_CONTROL_CHANGE | channel,
+            controller.as_int(),
+            value.as_int(),
+        ],
+        MidiMessage::ProgramChange { program } => {
+            [STATUS_PROGRAM_CHANGE | channel, program.as_int(), 0]
+        }
         MidiMessage::PitchBend { bend } => {
-            let value = (bend.as_int() + 8192) as u16;
+            let value = (bend.as_int() + PITCH_BEND_CENTER) as u16;
             let lsb = (value & 0x7F) as u8;
             let msb = ((value >> 7) & 0x7F) as u8;
-            [0xE0 | channel, lsb, msb]
+            [STATUS_PITCH_BEND | channel, lsb, msb]
         }
 
         // Aftertouch, SysEx, etc. — deferred to Phase 2
