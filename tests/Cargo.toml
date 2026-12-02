@@ -3,6 +3,14 @@ name = "tests"
 version = "0.1.0"
 edition = "2024"
 
+[[test]]
+name = "plugin_midi"
+path = "tests/plugin_midi.rs"
+
+[[test]]
+name = "plugin_live_audio"
+path = "tests/plugin_live_audio.rs"
+
 [dev-dependencies]
 trycmd = "1.2.1"
 assert_cmd = "2"
@@ -10,6 +18,9 @@ predicates = "3"
 nu-plugin-test-support = "0.116"  # match your nu-plugin version exactly
 nu-protocol = { workspace = true }
 tokio = { workspace = true }
+anyhow    = { workspace = true }
+kdl   = "6.7.1"
+midir = "0.11.0"
 
 [dev-dependencies.mash-shell]
 path = "../crates/mash-shell"
@@ -22,6 +33,9 @@ path = "../crates/mush-shell"
 
 [dev-dependencies.nu_plugin_midi]
 path = "../crates/nu_plugin_midi" 
+
+[dev-dependencies.nu_plugin_live_audio]
+path = "../crates/nu_plugin_live_audio"
 
 [dev-dependencies.mush-core]
 path = "../crates/mush-core"
