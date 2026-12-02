@@ -63,7 +63,7 @@ fn smf_to_timeline(
                 }
                 TrackEventKind::Meta(MetaMessage::Tempo(us_per_beat)) => {
                     let sample_pos = tempo_map.ticks_to_samples(absolute_tick);
-                    let bpm = 60_000_000.0 / us_per_beat.as_int() as f64;
+                    let bpm = MICROS_PER_MINUTE / us_per_beat.as_int() as f64;
                     tempo_map.add_change(absolute_tick, us_per_beat.as_int() as u64);
                     events.push(TimelineEvent {
                         sample_pos,
@@ -113,6 +113,8 @@ pub fn load_mudl(
     let smf = mudld::kdl_to_smf(&doc)?;
     smf_to_timeline(smf, sample_rate, initial_bpm)
 }
+const DEFAULT_US_PER_BEAT: u64 = 500_000; // 120 BPM
+const MICROS_PER_MINUTE: f64 = 60_000_000.0;
 
 /// Tracks tempo changes and converts tick positions to sample positions.
 ///
@@ -130,14 +132,13 @@ struct TempoMap {
 
 impl TempoMap {
     fn new(initial_bpm: f64, ticks_per_beat: u64, sample_rate: u32) -> Self {
-        let initial_us = (60_000_000.0 / initial_bpm) as u64;
+        let initial_us = (MICROS_PER_MINUTE / initial_bpm) as u64;
         Self {
             changes: vec![(0, initial_us, 0.0)],
             ticks_per_beat,
             sample_rate,
         }
     }
-
     /// Register a tempo change at a given absolute tick position.
     fn add_change(&mut self, at_tick: u64, us_per_beat: u64) {
         let samples_at_change = self.ticks_to_samples(at_tick);
@@ -153,7 +154,7 @@ impl TempoMap {
             .rev()
             .find(|(tick, _, _)| *tick <= absolute_tick)
             .copied()
-            .unwrap_or((0, 500_000, 0.0));
+            .unwrap_or((0, DEFAULT_US_PER_BEAT, 0.0));
 
         let ticks_since_change = absolute_tick - base_tick;
         let samples_per_tick = (us_per_beat as f64 / self.ticks_per_beat as f64)
@@ -179,6 +180,7 @@ fn midi_message_to_payload(channel: u8, message: MidiMessage) -> Option<MidiPayl
             let msb = ((value >> 7) & 0x7F) as u8;
             [0xE0 | channel, lsb, msb]
         }
+
         // Aftertouch, SysEx, etc. — deferred to Phase 2
         _ => return None,
     };
