@@ -305,4 +305,71 @@ mod tests {
         let back = crate::parse(&s).unwrap();
         assert_eq!(back, bytes);
     }
+    // ── Round-trip exhaustive ─────────────────────────────────────────────────
+
+    #[test]
+    fn roundtrip_all_channels_noteon() {
+        for ch in 0u8..=15 {
+            let bytes = vec![0x90 | ch, 60, 80];
+            let s = format(&bytes, Style::Long).unwrap();
+            let back = crate::parse(&s).unwrap();
+            assert_eq!(back, bytes, "round-trip failed for channel {}", ch + 1);
+        }
+    }
+
+    #[test]
+    fn roundtrip_all_note_values() {
+        for note in 0u8..=127 {
+            let bytes = vec![0x90u8, note, 80];
+            let s = format(&bytes, Style::Long).unwrap();
+            let back = crate::parse(&s).unwrap();
+            assert_eq!(back, bytes, "round-trip failed for note {note}");
+        }
+    }
+
+    #[test]
+    fn roundtrip_all_velocity_symbol_values() {
+        for &vel in &[8u8, 16, 32, 48, 64, 80, 88, 96, 112, 120, 127] {
+            let bytes = vec![0x90u8, 60, vel];
+            let s = format(&bytes, Style::Long).unwrap();
+            let back = crate::parse(&s).unwrap();
+            assert_eq!(back, bytes, "round-trip failed for velocity {vel}");
+        }
+    }
+
+    #[test]
+    fn roundtrip_all_channel_voice_types() {
+        let cases: &[&[u8]] = &[
+            &[0x80, 60, 48], // NoteOff
+            &[0x90, 60, 80], // NoteOn
+            &[0xA0, 60, 64], // PolyPressure
+            &[0xB0, 7, 64],  // ControlChange
+            &[0xC0, 40],     // ProgramChange
+            &[0xD0, 64],     // ChannelPressure
+            &[0xE0, 0, 64],  // PitchBend
+        ];
+        for bytes in cases {
+            let s = format(bytes, Style::Long).unwrap();
+            let back = crate::parse(&s).unwrap();
+            assert_eq!(&back, bytes, "round-trip failed for {s}");
+        }
+    }
+
+    #[test]
+    fn roundtrip_sysex_multi_byte() {
+        let bytes = vec![0xF0u8, 0x41, 0x10, 0x42, 0x12, 0xF7];
+        let s = format(&bytes, Style::Long).unwrap();
+        let back = crate::parse(&s).unwrap();
+        assert_eq!(back, bytes);
+    }
+
+    #[test]
+    fn short_form_also_parses() {
+        // Short format output must also be parseable back to the same bytes.
+        let bytes = vec![0x90u8, 60, 80];
+        let s = format(&bytes, Style::Short).unwrap();
+        assert_eq!(s, "Non C4 mf");
+        let back = crate::parse(&s).unwrap();
+        assert_eq!(back, bytes);
+    }
 }

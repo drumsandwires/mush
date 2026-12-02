@@ -1,7 +1,8 @@
 use crate::AudioPlugin;
 use mush_core::transport::TransportCommand;
+use mush_core::update::{AudioUpdate, EngineUpdate};
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
-use nu_protocol::{LabeledError, Signature, Span, SyntaxShape, Type, Value};
+use nu_protocol::{LabeledError, Record, Signature, Span, SyntaxShape, Type, Value};
 
 pub struct Device;
 
@@ -11,6 +12,7 @@ impl SimplePluginCommand for Device {
     fn name(&self) -> &str {
         "audio device"
     }
+
     fn description(&self) -> &str {
         "Get or set the active audio output device"
     }
@@ -22,7 +24,10 @@ impl SimplePluginCommand for Device {
                 SyntaxShape::String,
                 "Device name to select; omit to query the current device",
             )
-            .input_output_type(Type::Nothing, Type::String)
+            .input_output_types(vec![
+                (Type::Nothing, Type::Record(vec![].into())), // get
+                (Type::Nothing, Type::Nothing),               // set
+            ])
     }
 
     fn run(
@@ -34,18 +39,36 @@ impl SimplePluginCommand for Device {
     ) -> Result<Value, LabeledError> {
         let _span = tracing::debug_span!("command", cmd = "device").entered();
         tracing::debug!("device: run");
+
         let name: Option<String> = call.opt(0)?;
+        let is_set = name.is_some();
+
         let mut client = plugin.client.lock().expect("client lock poisoned");
         let mut handle = plugin.handle.lock().expect("handle lock poisoned");
+
         plugin
             .rt
             .block_on(client.send_command(&TransportCommand::AudioDevice(name)))
             .map_err(|e| LabeledError::new(e.to_string()))?;
+
         let update = plugin.rt.block_on(handle.recv());
-        let s = update
-            .and_then(|u| mush_core::format::format_update(&u))
-            .unwrap_or_else(|| "no response".to_string());
-        tracing::debug!(result = %s, "device: done");
-        Ok(Value::string(s, Span::unknown()))
+
+        match update {
+            Some(EngineUpdate::Audio(AudioUpdate::ActiveDevice(device))) if !is_set => {
+                let mut record = Record::new();
+                record.push("device", Value::string(device.unwrap_or_default(), Span::unknown()));
+                tracing::debug!("device: get done");
+                Ok(Value::record(record, Span::unknown()))
+            }
+            Some(EngineUpdate::Audio(AudioUpdate::ActiveDevice(_))) if is_set => {
+                tracing::debug!("device: set done");
+                Ok(Value::nothing(Span::unknown()))
+            }
+            Some(EngineUpdate::Audio(AudioUpdate::Error(e))) => {
+                Err(LabeledError::new(e).with_label("audio error", call.head))
+            }
+            _ => Err(LabeledError::new("unexpected response from conductor")
+                .with_label("here", call.head)),
+        }
     }
 }

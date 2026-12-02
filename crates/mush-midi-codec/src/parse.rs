@@ -397,4 +397,122 @@ mod tests {
             Err(ParseError::ByteOutOfRange(_))
         ));
     }
+    // ── TrailingInput — currently unimplemented (failing tests) ──────────────
+
+    #[test]
+    fn trailing_input_numeric_four_bytes_rejected() {
+        // Numeric fast path correctly rejects a fourth token.
+        assert!(matches!(
+            parse("0x90 0x3C 0x64 0x00"),
+            Err(ParseError::TrailingInput(_))
+                | Err(ParseError::UnknownStatus(_))
+                | Err(ParseError::WrongArgumentCount { .. })
+        ));
+    }
+
+    #[test]
+    fn trailing_input_symbolic_is_wrong_arg_count() {
+        // Symbolic trailing tokens currently hit WrongArgumentCount, not TrailingInput.
+        // Documents current behaviour — update when TrailingInput is implemented.
+        assert!(matches!(
+            parse("NoteOn C4 mf extra"),
+            Err(ParseError::WrongArgumentCount { .. })
+        ));
+    }
+
+    // ── InvalidNumericLiteral ─────────────────────────────────────────────────
+
+    #[test]
+    fn invalid_hex_literal() {
+        // 0xGG fails numeric fast path, then hits UnknownStatus as a symbol.
+        assert!(matches!(
+            parse("0xGG 60 80"),
+            Err(ParseError::InvalidNumericLiteral(_)) | Err(ParseError::UnknownStatus(_))
+        ));
+    }
+
+    #[test]
+    fn invalid_octal_literal() {
+        // 0o99 fails numeric fast path, then hits UnknownStatus as a symbol.
+        assert!(matches!(
+            parse("0o99 60 80"),
+            Err(ParseError::InvalidNumericLiteral(_)) | Err(ParseError::UnknownStatus(_))
+        ));
+    }
+
+    #[test]
+    fn invalid_binary_literal() {
+        // 0b2 fails numeric fast path, then hits UnknownStatus as a symbol.
+        assert!(matches!(
+            parse("0b2 60 80"),
+            Err(ParseError::InvalidNumericLiteral(_)) | Err(ParseError::UnknownStatus(_))
+        ));
+    }
+
+    // ── Channel suffix edge cases ─────────────────────────────────────────────
+
+    #[test]
+    fn channel_suffix_all_voice_messages() {
+        assert_eq!(parse("NoteOff/3 C4 p").unwrap(), vec![0x82, 60, 48]);
+        assert_eq!(parse("PolyPressure/3 C4 64").unwrap(), vec![0xA2, 60, 64]);
+        assert_eq!(parse("CC/3 7 64").unwrap(), vec![0xB2, 7, 64]);
+        assert_eq!(parse("PC/3 40").unwrap(), vec![0xC2, 40]);
+        assert_eq!(parse("CP/3 64").unwrap(), vec![0xD2, 64]);
+        assert_eq!(parse("PB/3 0 64").unwrap(), vec![0xE2, 0, 64]);
+    }
+
+    #[test]
+    fn channel_suffix_non_numeric_rejected() {
+        assert!(matches!(
+            parse("NoteOn/x C4 mf"),
+            Err(ParseError::InvalidChannel(_))
+        ));
+    }
+
+    // ── Enharmonic notes in message position ──────────────────────────────────
+
+    #[test]
+    fn enharmonic_b_sharp_in_message() {
+        // B#3 = C4 = 60
+        assert_eq!(parse("NoteOn B#3 mf").unwrap(), vec![0x90, 60, 80]);
+    }
+
+    #[test]
+    fn enharmonic_cb_in_message() {
+        // Cb4 = B3 = 59
+        assert_eq!(parse("NoteOn Cb4 mf").unwrap(), vec![0x90, 59, 80]);
+    }
+
+    // ── Case insensitivity ────────────────────────────────────────────────────
+
+    #[test]
+    fn status_case_insensitive_lower() {
+        assert_eq!(parse("noteon c4 mf").unwrap(), vec![0x90, 60, 80]);
+    }
+
+    #[test]
+    fn sysex_keyword_variants() {
+        assert_eq!(parse("sysex 0x41 0xF7").unwrap(), vec![0xF0, 0x41, 0xF7]);
+        assert_eq!(parse("SYSEX 0x41 0xF7").unwrap(), vec![0xF0, 0x41, 0xF7]);
+    }
+
+    // ── Velocity boundary values ──────────────────────────────────────────────
+
+    #[test]
+    fn velocity_zero_numeric() {
+        assert_eq!(parse("NoteOn C4 0").unwrap(), vec![0x90, 60, 0]);
+    }
+
+    #[test]
+    fn velocity_127_numeric() {
+        assert_eq!(parse("NoteOn C4 127").unwrap(), vec![0x90, 60, 127]);
+    }
+
+    #[test]
+    fn velocity_out_of_range() {
+        assert!(matches!(
+            parse("NoteOn C4 128"),
+            Err(ParseError::ByteOutOfRange(_))
+        ));
+    }
 }

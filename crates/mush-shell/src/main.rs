@@ -14,7 +14,7 @@ use std::path::PathBuf;
 #[command(version, about)]
 struct Cli {
     /// Log level: error, warn, info, debug, trace [default: info]
-    #[arg(long, value_name = "LEVEL", default_value = "info")]
+    #[arg(long, value_name = "LEVEL", default_value = "warn")]
     log_level: tracing::Level,
 
     /// Log file path [default: ~/.local/share/drumsandwires/<bin>.log]

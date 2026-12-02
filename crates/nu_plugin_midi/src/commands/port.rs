@@ -1,6 +1,7 @@
 use mush_core::transport::TransportCommand;
+use mush_core::update::{EngineUpdate, MidiUpdate};
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
-use nu_protocol::{LabeledError, Signature, Span, Type, Value};
+use nu_protocol::{LabeledError, Record, Signature, Span, Type, Value};
 
 use crate::MidiPlugin;
 
@@ -12,19 +13,21 @@ impl SimplePluginCommand for Port {
     fn name(&self) -> &str {
         "midi port"
     }
+
     fn description(&self) -> &str {
         "Show current MIDI port assignments (in and out)"
     }
 
     fn signature(&self) -> Signature {
-        Signature::build(self.name()).input_output_type(Type::Nothing, Type::String)
+        Signature::build(self.name())
+            .input_output_type(Type::Nothing, Type::Record(vec![].into()))
     }
 
     fn run(
         &self,
         plugin: &MidiPlugin,
         _engine: &nu_plugin::EngineInterface,
-        _call: &EvaluatedCall,
+        call: &EvaluatedCall,
         _input: &Value,
     ) -> Result<Value, LabeledError> {
         let _span = tracing::debug_span!("command", cmd = "port").entered();
@@ -39,11 +42,20 @@ impl SimplePluginCommand for Port {
             .map_err(|e| LabeledError::new(e.to_string()))?;
 
         let update = plugin.rt.block_on(handle.recv());
-        let s = update
-            .and_then(|u| mush_core::format::format_update(&u))
-            .unwrap_or_else(|| "no response".to_string());
 
-        tracing::debug!(result = %s, "port: done");
-        Ok(Value::string(s, Span::unknown()))
+        match update {
+            Some(EngineUpdate::Midi(MidiUpdate::PortAssignments { input, output })) => {
+                let mut record = Record::new();
+                record.push("in",  Value::string(input.unwrap_or_default(),  Span::unknown()));
+                record.push("out", Value::string(output.unwrap_or_default(), Span::unknown()));
+                tracing::debug!("port: done");
+                Ok(Value::record(record, Span::unknown()))
+            }
+            Some(EngineUpdate::Midi(MidiUpdate::Error(e))) => {
+                Err(LabeledError::new(e).with_label("MIDI error", call.head))
+            }
+            _ => Err(LabeledError::new("unexpected response from conductor")
+                .with_label("here", call.head)),
+        }
     }
 }

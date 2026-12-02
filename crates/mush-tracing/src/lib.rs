@@ -15,7 +15,7 @@ pub struct TracingConfig {
 impl Default for TracingConfig {
     fn default() -> Self {
         Self {
-            log_level: Level::INFO,
+            log_level: Level::WARN,
             log_file: None,
             tokio_console: false,
             console_port: 6669,
