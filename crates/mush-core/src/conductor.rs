@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+
 use std::sync::Arc;
 
 use crossbeam_queue::ArrayQueue;
@@ -225,6 +226,7 @@ impl Conductor {
     /// Use `addrs::CMD_INPROC` / `addrs::PUB_INPROC` for same-process
     /// deployment (MVP). Use `addrs::CMD_TCP` / `addrs::PUB_TCP` for
     /// standalone daemon deployment (post-MVP).
+    ///
     ///
     /// # Errors
     /// Returns `Err` if either ZMQ socket fails to bind.
@@ -761,11 +763,13 @@ impl Conductor {
     /// Pushes to the pre-roll if listening; appends to the record
     /// buffer if recording.
     async fn handle_input_event(&mut self, event: InputEvent) {
+        debug!("in handle_input_event");
         if self.pre_roll_active {
             self.pre_roll.push(event.clone());
         }
 
         if let Some(ref mut buf) = self.record_buffer {
+            debug!("handle_input_event - pushing to record_buffer");
             buf.push(event.clone());
         }
 
@@ -1423,6 +1427,7 @@ mod tests {
     async fn play_emits_transport_started() {
         let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
+
         conductor.handle_command(TransportCommand::Play).await;
         let update = handle.recv().await.unwrap();
         assert_eq!(update, EngineUpdate::Audio(AudioUpdate::TransportStarted));

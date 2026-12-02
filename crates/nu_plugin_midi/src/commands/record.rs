@@ -26,7 +26,6 @@ impl SimplePluginCommand for Record {
             )
             .input_output_type(Type::Nothing, Type::Nothing)
     }
-
     fn run(
         &self,
         plugin: &MidiPlugin,
@@ -50,19 +49,23 @@ impl SimplePluginCommand for Record {
             .block_on(client.send_command(&TransportCommand::Record { start: true, path }))
             .map_err(|e| LabeledError::new(e.to_string()))?;
 
-        let update = plugin.rt.block_on(handle.recv());
-
-        match update {
-            Some(EngineUpdate::Midi(MidiUpdate::RecordStarted)) => {
-                tracing::debug!("record: started");
-                Ok(Value::nothing(Span::unknown()))
+        plugin.rt.block_on(async {
+            loop {
+                match handle.recv().await {
+                    Some(EngineUpdate::Midi(MidiUpdate::RecordStarted)) => {
+                        tracing::debug!("record: started");
+                        return Ok(Value::nothing(Span::unknown()));
+                    }
+                    Some(EngineUpdate::Midi(MidiUpdate::Error(e))) => {
+                        return Err(LabeledError::new(e).with_label("MIDI error", call.head));
+                    }
+                    Some(_) => continue,
+                    None => {
+                        return Err(LabeledError::new("conductor disconnected")
+                            .with_label("here", call.head));
+                    }
+                }
             }
-            Some(EngineUpdate::Midi(MidiUpdate::Error(e))) => {
-                Err(LabeledError::new(e).with_label("MIDI error", call.head))
-            }
-            _ => Err(LabeledError::new("unexpected response from conductor")
-                .with_label("here", call.head)),
-        }
+        })
     }
 }
-

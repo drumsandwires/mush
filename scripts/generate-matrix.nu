@@ -118,12 +118,12 @@ def main [] {
 
     let table = ($matrix | str join "\n")
 
-    let doc = (open --raw TEST.md)
+    let doc = (open --raw docs/TEST.md)
     let before = ($doc | split row "<!-- COVERAGE-MATRIX:BEGIN -->" | first)
     let after  = ($doc | split row "<!-- COVERAGE-MATRIX:END -->"   | last)
 
     let updated = $"($before)<!-- COVERAGE-MATRIX:BEGIN -->\n($table)\n<!-- COVERAGE-MATRIX:END -->($after)"
-    $updated | save -f TEST.md
+    $updated | save -f docs/TEST.md
 
-    print "Coverage matrix updated in TEST.md"
+    print "Coverage matrix updated in docs/TEST.md"
 }

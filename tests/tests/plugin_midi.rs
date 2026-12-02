@@ -243,6 +243,137 @@ fn test_nu_midi_send_invalid_err() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+// --- SP-9-12 -----------------------------------------------------------------
+
+const VIRTUAL_IN_PORT: &str = "Virtual Raw MIDI 1-0:VirMIDI 1-0 20:0";
+
+/// C major scale notes C4–C5.
+const SCALE_NOTES: &[u8] = &[60, 62, 64, 65, 67, 69, 71, 72];
+const SCALE_VEL: u8 = 100;
+
+#[test]
+#[ignore = "conductor port state not persisting across plugin eval calls — ST-TODO"]
+#[cfg(target_os = "linux")]
+fn test_nu_midi_record_scale() -> Result<(), Box<dyn std::error::Error>> {
+    use kdl::KdlDocument;
+    use midir::MidiOutput;
+    use std::str::FromStr;
+    use std::time::Duration;
+
+    let mut pt = plugin_test(make_plugin()?)?;
+
+    // 1. Set the input port for recording.
+    pt.eval(&format!("midi port in '{VIRTUAL_IN_PORT}'"))?;
+
+    // 2. Start recording (no path → default timestamped filename in cwd).
+    pt.eval("midi record")?;
+
+    // Give the conductor time to open the input port.
+    std::thread::sleep(Duration::from_millis(50));
+
+    // 3. Open a midir output to the loopback port and send the C scale.
+    let midi_out = MidiOutput::new("mush-test-out")?;
+    let ports = midi_out.ports();
+    let port = ports
+        .iter()
+        .find(|p| midi_out.port_name(p).as_deref() == Ok(VIRTUAL_IN_PORT))
+        .ok_or("VirMIDI output port not found — is snd-virmidi loaded?")?;
+
+    let mut conn = midi_out.connect(port, "mush-test-out")?;
+
+    for &note in SCALE_NOTES {
+        conn.send(&[0x90, note, SCALE_VEL])?; // NoteOn
+        std::thread::sleep(Duration::from_millis(20));
+        conn.send(&[0x80, note, 0])?; // NoteOff
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    // Close the output before stopping — ensures all bytes are flushed.
+    //drop(conn);
+    std::thread::sleep(Duration::from_millis(50));
+
+    // 4. Stop recording.
+    // pt.eval("midi stop")?;
+
+    // After pt.eval("midi record")?;
+    eprintln!("DEBUG: record started");
+    std::thread::sleep(Duration::from_millis(50));
+
+    // After conn is opened
+    eprintln!("DEBUG: midir output connected to {VIRTUAL_IN_PORT}");
+
+    // After each note pair
+    for &note in SCALE_NOTES {
+        conn.send(&[0x90, note, SCALE_VEL])?;
+        eprintln!("DEBUG: sent NoteOn {note}");
+        std::thread::sleep(Duration::from_millis(20));
+        conn.send(&[0x80, note, 0])?;
+        eprintln!("DEBUG: sent NoteOff {note}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    drop(conn);
+    eprintln!("DEBUG: conn dropped");
+    std::thread::sleep(Duration::from_millis(50));
+
+    pt.eval("midi stop")?;
+    eprintln!("DEBUG: stop returned");
+
+    std::thread::sleep(Duration::from_millis(100));
+
+    // 5. Find the output file.
+    let mudl_path = std::fs::read_dir(".")?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .find(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .map(|n| n.starts_with("mush-record-") && n.ends_with(".mudl"))
+                .unwrap_or(false)
+        })
+        .ok_or("no mush-record-*.mudl file found in cwd")?;
+
+    // 6. Parse the KDL and assert events — ignoring timestamps.
+    let raw = std::fs::read_to_string(&mudl_path)?;
+    let doc = KdlDocument::from_str(&raw)?;
+
+    let track = doc
+        .get("midi")
+        .and_then(|n| n.children())
+        .and_then(|d| d.get("track"))
+        .and_then(|n| n.children())
+        .ok_or("malformed mudl: missing midi > track")?;
+
+    // Collect (node-name, key, vel) for note-on and note-off nodes only.
+    let actual: Vec<(&str, i128, i128)> = track
+        .nodes()
+        .iter()
+        .filter(|n| matches!(n.name().value(), "note-on" | "note-off"))
+        .map(|n| {
+            let name = n.name().value();
+            let key = n.get("key").and_then(|v| v.as_integer()).unwrap_or(-1);
+            let vel = n.get("vel").and_then(|v| v.as_integer()).unwrap_or(-1);
+            (name, key, vel)
+        })
+        .collect();
+
+    let mut expected: Vec<(&str, i128, i128)> = Vec::new();
+    for &note in SCALE_NOTES {
+        expected.push(("note-on", note as i128, SCALE_VEL as i128));
+        expected.push(("note-off", note as i128, 0));
+    }
+
+    assert_eq!(
+        actual, expected,
+        "recorded MIDI events do not match sent scale"
+    );
+
+    // 7. Clean up.
+    std::fs::remove_file(&mudl_path)?;
+
+    Ok(())
+}
+
 // ── SP-9-14 save .mudl ───────────────────────────────────────────────────────
 
 #[test]

@@ -268,6 +268,173 @@ fn test_mu_send_invalid_err() {
 // PTY harness such as expectrl. Tracked in #117.
 // Plugin-side also blocked by #116.
 
+const VIRMIDI_IN: &str = "Virtual Raw MIDI 1-0:VirMIDI 1-0 20:0";
+const VIRMIDI_OUT: &str = "Virtual Raw MIDI 1-1:VirMIDI 1-1 21:0";
+
+#[test]
+#[ignore = "requires interactive TTY for ALSA sequencer client lifecycle — test manually via mish"]
+#[cfg(target_os = "linux")]
+fn test_mi_record_scale() -> Result<(), Box<dyn std::error::Error>> {
+    use midir::MidiOutput;
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    use std::thread;
+    use std::time::Duration;
+
+    let out_path = "/tmp/mish-test-record.mudl";
+    let _ = std::fs::remove_file(out_path);
+
+    // Wire VirMIDI 1-1 OUT -> VirMIDI 1-0 IN
+    Command::new("aconnect").args(["21:0", "20:0"]).status()?;
+
+    let mut child = Command::new("../target/debug/mish")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+
+    let mut stdin = child.stdin.take().unwrap();
+
+    writeln!(stdin, "port in \"{VIRMIDI_IN}\"")?;
+    writeln!(stdin, "record -p {out_path}")?;
+    stdin.flush()?;
+
+    thread::sleep(Duration::from_millis(500));
+
+    let midi_thread = thread::spawn(|| -> Result<(), String> {
+        let midi_out = MidiOutput::new("mush-test-out").map_err(|e| e.to_string())?;
+        let ports = midi_out.ports();
+        let port = ports
+            .iter()
+            .find(|p| midi_out.port_name(p).as_deref() == Ok(VIRMIDI_OUT))
+            .ok_or("VirMIDI 1-1 output port not found".to_string())?;
+        let mut conn = midi_out
+            .connect(port, "mush-test-out")
+            .map_err(|e| e.to_string())?;
+        for &note in &[60u8, 62, 64, 65, 67, 69, 71, 72] {
+            conn.send(&[0x90, note, 100]).map_err(|e| e.to_string())?;
+            thread::sleep(Duration::from_millis(20));
+            conn.send(&[0x80, note, 0]).map_err(|e| e.to_string())?;
+            thread::sleep(Duration::from_millis(20));
+        }
+        Ok(())
+    });
+
+    midi_thread
+        .join()
+        .expect("midi thread panicked")
+        .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
+
+    thread::sleep(Duration::from_millis(200));
+
+    writeln!(stdin, "stop")?;
+    writeln!(stdin, "quit")?;
+    stdin.flush()?;
+
+    let output = child.wait_with_output()?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+
+    // Teardown
+    let _ = Command::new("aconnect")
+        .args(["-d", "21:0", "20:0"])
+        .status();
+
+    assert!(output.status.success(), "mish exited with failure");
+    assert!(
+        stdout.contains("16 events saved"),
+        "expected record confirmation in stdout: {stdout}"
+    );
+    assert!(
+        std::path::Path::new(out_path).exists(),
+        "expected output file at {out_path}"
+    );
+
+    std::fs::remove_file(out_path)?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires interactive TTY for ALSA sequencer client lifecycle — test manually via mish"]
+#[cfg(target_os = "linux")]
+fn test_mu_record_scale() -> Result<(), Box<dyn std::error::Error>> {
+    use midir::MidiOutput;
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    use std::thread;
+    use std::time::Duration;
+
+    let out_path = "/tmp/mush-test-record.mudl";
+    let _ = std::fs::remove_file(out_path);
+
+    // Wire VirMIDI 1-1 OUT -> VirMIDI 1-0 IN
+    Command::new("aconnect").args(["21:0", "20:0"]).status()?;
+
+    let mut child = Command::new("../target/debug/mush")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+
+    let mut stdin = child.stdin.take().unwrap();
+
+    writeln!(stdin, "midi port in \"{VIRMIDI_IN}\"")?;
+    writeln!(stdin, "midi record -p {out_path}")?;
+    stdin.flush()?;
+
+    thread::sleep(Duration::from_millis(500));
+
+    let midi_thread = thread::spawn(|| -> Result<(), String> {
+        let midi_out = MidiOutput::new("mush-test-out").map_err(|e| e.to_string())?;
+        let ports = midi_out.ports();
+        let port = ports
+            .iter()
+            .find(|p| midi_out.port_name(p).as_deref() == Ok(VIRMIDI_OUT))
+            .ok_or("VirMIDI 1-1 output port not found".to_string())?;
+        let mut conn = midi_out
+            .connect(port, "mush-test-out")
+            .map_err(|e| e.to_string())?;
+        for &note in &[60u8, 62, 64, 65, 67, 69, 71, 72] {
+            conn.send(&[0x90, note, 100]).map_err(|e| e.to_string())?;
+            thread::sleep(Duration::from_millis(20));
+            conn.send(&[0x80, note, 0]).map_err(|e| e.to_string())?;
+            thread::sleep(Duration::from_millis(20));
+        }
+        Ok(())
+    });
+
+    midi_thread
+        .join()
+        .expect("midi thread panicked")
+        .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
+
+    thread::sleep(Duration::from_millis(200));
+
+    writeln!(stdin, "midi stop")?;
+    writeln!(stdin, "quit")?;
+    stdin.flush()?;
+
+    let output = child.wait_with_output()?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+
+    // Teardown
+    let _ = Command::new("aconnect")
+        .args(["-d", "21:0", "20:0"])
+        .status();
+
+    assert!(output.status.success(), "mush exited with failure");
+    assert!(
+        stdout.contains("16 events saved"),
+        "expected record confirmation in stdout: {stdout}"
+    );
+    assert!(
+        std::path::Path::new(out_path).exists(),
+        "expected output file at {out_path}"
+    );
+
+    std::fs::remove_file(out_path)?;
+    Ok(())
+}
+
 // ── SP-9-14 save song.mudl ────────────────────────────────────────────────────
 
 #[test]
