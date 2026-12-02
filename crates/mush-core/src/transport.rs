@@ -48,119 +48,42 @@ pub struct MidiEvent {
     pub duration: f64,
 }
 
-/// Shared, lock-free transport state.
+/// Static configuration — written by user commands, never touched by the RT thread.
 ///
-/// Wrapped in `Arc` and cloned into every component that needs it.
-///
-/// # Synchronisation strategy
-/// - **Atomics** — fields read by the audio callback. Lock-free,
-///   never block, single machine-word operations.
-/// - **`RwLock`** — fields written rarely (user commands) but read
-///   by many components. Multiple readers proceed concurrently.
-///   Never held across an audio callback boundary.
-pub struct TransportState {
-    /// Current playhead position in samples from project start.
-    /// Written by the audio callback on every buffer.
-    /// Read by the Conductor for display.
-    pub playhead: Arc<AtomicU64>,
-
-    /// Whether the transport is currently running.
-    pub is_playing: Arc<AtomicBool>,
-
-    /// Whether the conductor is currently recording.
-    ///
-    /// Set `true` when `record_buffer` becomes `Some`, `false` when it
-    /// becomes `None`. Stored as an atomic so the live view TUI can read
-    /// it without holding a reference into the Conductor or taking a lock.
-    ///
-    /// Invariant: always `false` when `is_playing` is `false`. Both may
-    /// be `true` simultaneously post-MVP (overdub / punch-in).
-    pub is_recording: Arc<AtomicBool>,
-
-    /// Tempo stored as BPM × 1000 to avoid floating-point atomics.
-    /// 120.0 BPM is stored as 120_000u64.
-    pub bpm_milli: Arc<AtomicU64>,
-
-    /// Index of the next event to dispatch in the sorted timeline.
-    /// Advanced by the audio callback as events are dispatched.
-    pub next_event_idx: Arc<AtomicUsize>,
-
-    /// Project metadata — display only, never read by the RT thread.
-    pub meta: Arc<RwLock<ProjectMeta>>,
-
+/// Wrapped in `Arc` and embedded in `TransportState` so components that only
+/// need config can hold `Arc<TransportConfig>` without dragging in the atomics.
+#[derive(Debug)]
+pub struct TransportConfig {
     /// The MIDI output port currently selected by the user.
     /// `None` — no port selected; Conductor uses the first available.
     /// `Some(name)` — Conductor opens this port by name.
-    /// Written by `TransportCommand::MidiPort(Some(name))`.
-    /// Read when opening a midir output connection.
-    pub active_midi_port: Arc<RwLock<Option<String>>>,
+    pub active_midi_port: RwLock<Option<String>>,
 
     /// The MIDI input port currently selected by the user.
     /// Independent from `active_midi_port` (output).
     /// `None` — no port selected; first available input is used.
     /// `Some(name)` — Conductor opens this input port by name.
-    /// Written by `TransportCommand::MidiInputPort(Some(name))`.
-    /// Read when opening a midir input connection.
-    pub active_midi_input_port: Arc<RwLock<Option<String>>>,
+    pub active_midi_input_port: RwLock<Option<String>>,
 
     /// The audio host currently selected by the user.
     /// `None` — use the platform default host.
     /// `Some(name)` — use this cpal host by name (e.g. "ALSA", "JACK").
-    /// Written by `TransportCommand::AudioHost(Some(name))`.
-    pub active_audio_host: Arc<RwLock<Option<String>>>,
+    pub active_audio_host: RwLock<Option<String>>,
 
     /// The audio output device currently selected by the user.
     /// `None` — use the default device for the active host.
     /// `Some(name)` — use this device by name.
-    /// Written by `TransportCommand::AudioDevice(Some(name))`.
-    pub active_audio_device: Arc<RwLock<Option<String>>>,
+    pub active_audio_device: RwLock<Option<String>>,
 }
 
-impl TransportState {
-    pub fn new(bpm: f64) -> Arc<Self> {
+impl TransportConfig {
+    pub fn new() -> Arc<Self> {
         Arc::new(Self {
-            playhead: Arc::new(AtomicU64::new(0)),
-            is_playing: Arc::new(AtomicBool::new(false)),
-            is_recording: Arc::new(AtomicBool::new(false)),
-            bpm_milli: Arc::new(AtomicU64::new((bpm * 1000.0) as u64)),
-            next_event_idx: Arc::new(AtomicUsize::new(0)),
-            meta: Arc::new(RwLock::new(ProjectMeta::default())),
-            active_midi_port: Arc::new(RwLock::new(None)),
-            active_midi_input_port: Arc::new(RwLock::new(None)),
-            active_audio_host: Arc::new(RwLock::new(None)),
-            active_audio_device: Arc::new(RwLock::new(None)),
+            active_midi_port: RwLock::new(None),
+            active_midi_input_port: RwLock::new(None),
+            active_audio_host: RwLock::new(None),
+            active_audio_device: RwLock::new(None),
         })
-    }
-
-    pub fn bpm(&self) -> f64 {
-        self.bpm_milli.load(Ordering::Relaxed) as f64 / 1000.0
-    }
-
-    pub fn set_bpm(&self, bpm: f64) {
-        self.bpm_milli
-            .store((bpm * 1000.0) as u64, Ordering::Relaxed);
-    }
-
-    pub fn play(&self) {
-        self.is_playing.store(true, Ordering::Release);
-    }
-
-    pub fn stop(&self) {
-        self.is_playing.store(false, Ordering::Release);
-    }
-
-    /// Seek to a sample position, recalculating the event cursor.
-    ///
-    /// # Ordering guarantee
-    /// `next_event_idx` is written before `playhead` using
-    /// `Ordering::Release` on both stores. The audio callback reads
-    /// `playhead` first with `Ordering::Acquire`. This ensures the
-    /// callback never observes a playhead position that is ahead of
-    /// the event cursor.
-    pub fn seek<E: HasSamplePos>(&self, target_sample: u64, timeline: &[E]) {
-        let new_idx = timeline.partition_point(|e| e.sample_pos() < target_sample);
-        self.next_event_idx.store(new_idx, Ordering::Release);
-        self.playhead.store(target_sample, Ordering::Release);
     }
 
     /// Read the active MIDI output port name, if one has been selected.
@@ -203,6 +126,102 @@ impl TransportState {
     /// Set the active audio device by name.
     pub fn set_audio_device(&self, name: Option<String>) {
         *self.active_audio_device.write().unwrap() = name;
+    }
+}
+
+impl Default for TransportConfig {
+    fn default() -> Self {
+        Arc::try_unwrap(Self::new()).unwrap()
+    }
+}
+
+/// Shared, lock-free transport state.
+///
+/// Wrapped in `Arc` and cloned into every component that needs it.
+///
+/// # Synchronisation strategy
+/// - **Atomics** — fields read by the audio callback. Lock-free,
+///   never block, single machine-word operations.
+/// - **`RwLock`** — fields written rarely (user commands) but read
+///   by many components. Isolated in `TransportConfig` — never held
+///   across an audio callback boundary.
+pub struct TransportState {
+    /// Current playhead position in samples from project start.
+    /// Written by the audio callback on every buffer.
+    /// Read by the Conductor for display.
+    pub playhead: Arc<AtomicU64>,
+
+    /// Whether the transport is currently running.
+    pub is_playing: Arc<AtomicBool>,
+
+    /// Whether the conductor is currently recording.
+    ///
+    /// Set `true` when `record_buffer` becomes `Some`, `false` when it
+    /// becomes `None`. Stored as an atomic so the live view TUI can read
+    /// it without holding a reference into the Conductor or taking a lock.
+    ///
+    /// Invariant: always `false` when `is_playing` is `false`. Both may
+    /// be `true` simultaneously post-MVP (overdub / punch-in).
+    pub is_recording: Arc<AtomicBool>,
+
+    /// Tempo stored as BPM × 1000 to avoid floating-point atomics.
+    /// 120.0 BPM is stored as 120_000u64.
+    pub bpm_milli: Arc<AtomicU64>,
+
+    /// Index of the next event to dispatch in the sorted timeline.
+    /// Advanced by the audio callback as events are dispatched.
+    pub next_event_idx: Arc<AtomicUsize>,
+
+    /// Project metadata — display only, never read by the RT thread.
+    pub meta: Arc<RwLock<ProjectMeta>>,
+
+    /// Static configuration — port selection, audio host/device.
+    /// Never read by the RT thread.
+    pub config: Arc<TransportConfig>,
+}
+
+impl TransportState {
+    pub fn new(bpm: f64) -> Arc<Self> {
+        Arc::new(Self {
+            playhead: Arc::new(AtomicU64::new(0)),
+            is_playing: Arc::new(AtomicBool::new(false)),
+            is_recording: Arc::new(AtomicBool::new(false)),
+            bpm_milli: Arc::new(AtomicU64::new((bpm * 1000.0) as u64)),
+            next_event_idx: Arc::new(AtomicUsize::new(0)),
+            meta: Arc::new(RwLock::new(ProjectMeta::default())),
+            config: TransportConfig::new(),
+        })
+    }
+
+    pub fn bpm(&self) -> f64 {
+        self.bpm_milli.load(Ordering::Relaxed) as f64 / 1000.0
+    }
+
+    pub fn set_bpm(&self, bpm: f64) {
+        self.bpm_milli
+            .store((bpm * 1000.0) as u64, Ordering::Relaxed);
+    }
+
+    pub fn play(&self) {
+        self.is_playing.store(true, Ordering::Release);
+    }
+
+    pub fn stop(&self) {
+        self.is_playing.store(false, Ordering::Release);
+    }
+
+    /// Seek to a sample position, recalculating the event cursor.
+    ///
+    /// # Ordering guarantee
+    /// `next_event_idx` is written before `playhead` using
+    /// `Ordering::Release` on both stores. The audio callback reads
+    /// `playhead` first with `Ordering::Acquire`. This ensures the
+    /// callback never observes a playhead position that is ahead of
+    /// the event cursor.
+    pub fn seek<E: HasSamplePos>(&self, target_sample: u64, timeline: &[E]) {
+        let new_idx = timeline.partition_point(|e| e.sample_pos() < target_sample);
+        self.next_event_idx.store(new_idx, Ordering::Release);
+        self.playhead.store(target_sample, Ordering::Release);
     }
 }
 
@@ -410,48 +429,48 @@ mod tests {
     #[test]
     fn active_midi_port_defaults_to_none() {
         let ts = TransportState::new(120.0);
-        assert_eq!(ts.midi_port(), None);
+        assert_eq!(ts.config.midi_port(), None);
     }
 
     #[test]
     fn set_and_clear_midi_port() {
         let ts = TransportState::new(120.0);
-        ts.set_midi_port(Some("IAC Driver Bus 1".into()));
-        assert_eq!(ts.midi_port(), Some("IAC Driver Bus 1".into()));
-        ts.set_midi_port(None);
-        assert_eq!(ts.midi_port(), None);
+        ts.config.set_midi_port(Some("IAC Driver Bus 1".into()));
+        assert_eq!(ts.config.midi_port(), Some("IAC Driver Bus 1".into()));
+        ts.config.set_midi_port(None);
+        assert_eq!(ts.config.midi_port(), None);
     }
 
     #[test]
     fn active_midi_input_port_defaults_to_none() {
         let ts = TransportState::new(120.0);
-        assert_eq!(ts.midi_input_port(), None);
+        assert_eq!(ts.config.midi_input_port(), None);
     }
 
     #[test]
     fn set_and_clear_midi_input_port() {
         let ts = TransportState::new(120.0);
-        ts.set_midi_input_port(Some("IAC Driver Bus 1".into()));
-        assert_eq!(ts.midi_input_port(), Some("IAC Driver Bus 1".into()));
-        ts.set_midi_input_port(None);
-        assert_eq!(ts.midi_input_port(), None);
+        ts.config.set_midi_input_port(Some("IAC Driver Bus 1".into()));
+        assert_eq!(ts.config.midi_input_port(), Some("IAC Driver Bus 1".into()));
+        ts.config.set_midi_input_port(None);
+        assert_eq!(ts.config.midi_input_port(), None);
     }
 
     #[test]
     fn set_and_clear_audio_host() {
         let ts = TransportState::new(120.0);
-        ts.set_audio_host(Some("JACK".into()));
-        assert_eq!(ts.audio_host(), Some("JACK".into()));
-        ts.set_audio_host(None);
-        assert_eq!(ts.audio_host(), None);
+        ts.config.set_audio_host(Some("JACK".into()));
+        assert_eq!(ts.config.audio_host(), Some("JACK".into()));
+        ts.config.set_audio_host(None);
+        assert_eq!(ts.config.audio_host(), None);
     }
 
     #[test]
     fn set_and_clear_audio_device() {
         let ts = TransportState::new(120.0);
-        ts.set_audio_device(Some("hw:0,0".into()));
-        assert_eq!(ts.audio_device(), Some("hw:0,0".into()));
-        ts.set_audio_device(None);
-        assert_eq!(ts.audio_device(), None);
+        ts.config.set_audio_device(Some("hw:0,0".into()));
+        assert_eq!(ts.config.audio_device(), Some("hw:0,0".into()));
+        ts.config.set_audio_device(None);
+        assert_eq!(ts.config.audio_device(), None);
     }
 }

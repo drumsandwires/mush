@@ -585,8 +585,9 @@ impl Conductor {
 
             // ── Device selection ──────────────────────────────────
             TransportCommand::MidiPortGet => {
-                let raw_input = self.state.active_midi_input_port.read().unwrap().clone();
-                let raw_output = self.state.active_midi_port.read().unwrap().clone();
+                let raw_input = self.state.config.midi_input_port();
+                let raw_output = self.state.config.midi_port();
+
                 let input = raw_input.map(|s| resolve_display_name(&s, MidiPortDirection::Input));
 
                 let output = raw_output;
@@ -601,8 +602,8 @@ impl Conductor {
                 match selector {
                     // MidiOutputPort None arm
                     None => {
-                        let input = self.state.active_midi_input_port.read().unwrap().clone();
-                        let output = self.state.active_midi_port.read().unwrap().clone();
+                        let input = self.state.config.midi_input_port();
+                        let output = self.state.config.midi_port();
                         self.emit_all(EngineUpdate::Midi(MidiUpdate::PortAssignments {
                             input,
                             output,
@@ -622,8 +623,8 @@ impl Conductor {
             TransportCommand::MidiInputPort(selector) => {
                 match selector {
                     None => {
-                        let raw_input = self.state.active_midi_input_port.read().unwrap().clone();
-                        let raw_output = self.state.active_midi_port.read().unwrap().clone();
+                        let raw_input = self.state.config.midi_input_port();
+                        let raw_output = self.state.config.midi_port();
                         let input =
                             raw_input.map(|s| resolve_display_name(&s, MidiPortDirection::Input));
                         let output = raw_output; // already stored as resolved name
@@ -641,7 +642,7 @@ impl Conductor {
                                 Some(n) => n,
                             };
 
-                        *self.state.active_midi_input_port.write().unwrap() = Some(name.clone());
+                        self.state.config.set_midi_input_port(Some(name.clone()));
 
                         if self.input_mode != InputMode::Off {
                             let mode = self.input_mode;
@@ -695,7 +696,7 @@ impl Conductor {
 
         let (status_tx, _status_rx) = mpsc::channel::<MidiUpdate>(1);
 
-        let result = match self.state.midi_input_port() {
+        let result = match self.state.config.midi_input_port() {
             Some(ref selector) => {
                 // Resolve index/substring selector to a concrete port name.
                 // Resolution happens here (at open time) rather than at
@@ -899,14 +900,14 @@ impl Conductor {
             status_tx: self.audio_tx.clone(),
             sample_rate: self.sample_rate,
             extract_midi: extract_midi_payload,
-            host_name: self.state.audio_host(),
-            device_name: self.state.audio_device(),
+            host_name: self.state.config.audio_host(),
+            device_name: self.state.config.audio_device(),
         };
 
         self.clock = Some(Clock::start(args));
         debug!(
-            host   = ?self.state.audio_host(),
-            device = ?self.state.audio_device(),
+            host   = ?self.state.config.audio_host(),
+            device = ?self.state.config.audio_device(),
             "clock started",
         );
     }
@@ -956,7 +957,7 @@ impl Conductor {
         match name {
             None => {
                 self.midi_connection = None;
-                *self.state.active_midi_port.write().unwrap() = None;
+                self.state.config.set_midi_port(None);
                 debug!("MIDI output port cleared");
                 self.emit_all(EngineUpdate::Midi(MidiUpdate::ActivePort(None)))
                     .await;
@@ -964,7 +965,7 @@ impl Conductor {
             Some(ref port_name) => match open_midi_port_by_name(port_name) {
                 Ok(conn) => {
                     self.midi_connection = Some(Box::new(conn));
-                    *self.state.active_midi_port.write().unwrap() = Some(port_name.clone());
+                    self.state.config.set_midi_port(Some(port_name.clone()));
                     debug!(port = %port_name, "MIDI output port opened");
                     self.emit_all(EngineUpdate::Midi(MidiUpdate::ActivePort(Some(
                         port_name.clone(),
@@ -1140,7 +1141,7 @@ impl Conductor {
                 .await;
             }
             Ok(info) => {
-                let active_host = self.state.audio_host();
+                let active_host = self.state.config.audio_host();
 
                 // line 909 — AudioDevices host lookup
                 let host_info = match active_host {
@@ -1180,7 +1181,7 @@ impl Conductor {
         match name {
             None => {
                 self.emit_all(EngineUpdate::Audio(AudioUpdate::ActiveHost(
-                    self.state.audio_host(),
+                    self.state.config.audio_host(),
                 )))
                 .await;
             }
@@ -1199,7 +1200,7 @@ impl Conductor {
                         .find(|h| h.name.eq_ignore_ascii_case(host_name.as_str()));
                     if let Some(host) = matched {
                         let canonical = host.name.clone();
-                        self.state.set_audio_host(Some(canonical.clone()));
+                        self.state.config.set_audio_host(Some(canonical.clone()));
                         debug!(host = %canonical, "audio host selected");
                         self.emit_all(EngineUpdate::Audio(AudioUpdate::ActiveHost(Some(
                             canonical,
@@ -1227,7 +1228,7 @@ impl Conductor {
         match name {
             None => {
                 self.emit_all(EngineUpdate::Audio(AudioUpdate::ActiveDevice(
-                    self.state.audio_device(),
+                    self.state.config.audio_device(),
                 )))
                 .await;
             }
@@ -1240,7 +1241,7 @@ impl Conductor {
                     .await;
                 }
                 Ok(info) => {
-                    let active_host = self.state.audio_host();
+                    let active_host = self.state.config.audio_host();
 
                     let host_info = match active_host {
                         Some(ref name) => info.hosts.iter().find(|h| &h.name == name),
@@ -1258,7 +1259,7 @@ impl Conductor {
                             let known = host.devices.iter().any(|d| &d.description == device_name);
 
                             if known {
-                                self.state.set_audio_device(Some(device_name.clone()));
+                                self.state.config.set_audio_device(Some(device_name.clone()));
                                 debug!(device = %device_name, "audio device selected");
                                 self.emit_all(EngineUpdate::Audio(AudioUpdate::ActiveDevice(
                                     Some(device_name.clone()),
@@ -1805,7 +1806,7 @@ mod tests {
         conductor
             .handle_command(TransportCommand::MidiInputPort(Some("Test Port".into())))
             .await;
-        assert_eq!(conductor.state.midi_input_port(), None);
+        assert_eq!(conductor.state.config.midi_input_port(), None);
     }
 
     // 8.3.8 — pre-roll is empty on construction
