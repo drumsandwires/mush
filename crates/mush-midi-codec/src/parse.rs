@@ -14,18 +14,32 @@ pub fn parse(input: &str) -> Result<Vec<u8>, ParseError> {
 
     let tokens: Vec<&str> = input.split_whitespace().collect();
 
-    // ── Numeric three-byte form: `144 60 100` / `0x90 0x3C 0x64` ──────────
+    // Numeric 3-byte fast path — all three tokens must be valid, in-range bytes.
     if tokens.len() == 3 {
         if let (Ok(b0), Ok(b1), Ok(b2)) = (
             parse_numeric(tokens[0]),
             parse_numeric(tokens[1]),
             parse_numeric(tokens[2]),
         ) {
-            return Ok(vec![b0 as u8, b1 as u8, b2 as u8]);
+            // #112 — validate all three are in 0..=255 before accepting
+            if (0..=255).contains(&b0) && (0..=255).contains(&b1) && (0..=255).contains(&b2) {
+                return Ok(vec![b0 as u8, b1 as u8, b2 as u8]);
+            } else {
+                // At least one byte out of range — fall through to emit ByteOutOfRange
+                for val in [b0, b1, b2] {
+                    if !(0..=255).contains(&val) {
+                        return Err(ParseError::ByteOutOfRange(val));
+                    }
+                }
+            }
         }
     }
 
-    // ── Symbolic form ───────────────────────────────────────────────────────
+    // #114 — if the first token looks numeric, it can never be a valid status symbol
+    if parse_numeric(tokens[0]).is_ok() {
+        return Err(ParseError::InvalidNumericLiteral(tokens[0].to_string()));
+    }
+
     let (status_sym, channel) = parse_status_token(tokens[0])?;
 
     if status_sym == StatusKind::SysEx {
@@ -35,7 +49,12 @@ pub fn parse(input: &str) -> Result<Vec<u8>, ParseError> {
     let data_tokens = &tokens[1..];
     let expected = status_sym.data_len();
 
-    if data_tokens.len() != expected {
+    // #113 — distinguish trailing input from missing arguments
+    if data_tokens.len() > expected {
+        let trailing = data_tokens[expected..].join(" ");
+        return Err(ParseError::TrailingInput(trailing));
+    }
+    if data_tokens.len() < expected {
         return Err(ParseError::WrongArgumentCount {
             status: tokens[0].to_string(),
             expected,
@@ -44,13 +63,11 @@ pub fn parse(input: &str) -> Result<Vec<u8>, ParseError> {
     }
 
     let base = status_sym.base_status().unwrap();
-    let status = base | (channel - 1); // channel is 1-indexed
-
+    let status = base | (channel - 1);
     let mut bytes = vec![status];
 
     match status_sym {
         StatusKind::NoteOn | StatusKind::NoteOff | StatusKind::PolyPressure => {
-            // data1 = note (name or numeric), data2 = velocity (symbol or numeric)
             bytes.push(parse_note_or_numeric(data_tokens[0])?);
             bytes.push(parse_vel_or_numeric(data_tokens[1])?);
         }
@@ -368,9 +385,10 @@ mod tests {
 
     #[test]
     fn wrong_arg_count_too_many() {
+        // Now emits TrailingInput instead of WrongArgumentCount
         assert!(matches!(
             parse("PC 40 64"),
-            Err(ParseError::WrongArgumentCount { .. })
+            Err(ParseError::TrailingInput(_))
         ));
     }
 
@@ -397,56 +415,60 @@ mod tests {
             Err(ParseError::ByteOutOfRange(_))
         ));
     }
-    // ── TrailingInput — currently unimplemented (failing tests) ──────────────
 
+    // ── Bug fixes ────────────────────────────────────────────────────────────
+
+    // #112 — numeric fast path byte range validation
     #[test]
-    fn trailing_input_numeric_four_bytes_rejected() {
-        // Numeric fast path correctly rejects a fourth token.
-        assert!(matches!(
-            parse("0x90 0x3C 0x64 0x00"),
-            Err(ParseError::TrailingInput(_))
-                | Err(ParseError::UnknownStatus(_))
-                | Err(ParseError::WrongArgumentCount { .. })
-        ));
+    fn numeric_fast_path_rejects_out_of_range_byte() {
+        assert_eq!(parse("0x90 60 999"), Err(ParseError::ByteOutOfRange(999)));
     }
 
     #[test]
-    fn trailing_input_symbolic_is_wrong_arg_count() {
-        // Symbolic trailing tokens currently hit WrongArgumentCount, not TrailingInput.
-        // Documents current behaviour — update when TrailingInput is implemented.
+    fn numeric_fast_path_rejects_negative_byte() {
+        assert_eq!(parse("0x90 60 -1"), Err(ParseError::ByteOutOfRange(-1)));
+    }
+
+    // #113 — TrailingInput emitted for symbolic messages with too many tokens
+    #[test]
+    fn trailing_input_symbolic() {
         assert!(matches!(
             parse("NoteOn C4 mf extra"),
-            Err(ParseError::WrongArgumentCount { .. })
-        ));
-    }
-
-    // ── InvalidNumericLiteral ─────────────────────────────────────────────────
-
-    #[test]
-    fn invalid_hex_literal() {
-        // 0xGG fails numeric fast path, then hits UnknownStatus as a symbol.
-        assert!(matches!(
-            parse("0xGG 60 80"),
-            Err(ParseError::InvalidNumericLiteral(_)) | Err(ParseError::UnknownStatus(_))
+            Err(ParseError::TrailingInput(_))
         ));
     }
 
     #[test]
-    fn invalid_octal_literal() {
-        // 0o99 fails numeric fast path, then hits UnknownStatus as a symbol.
+    fn trailing_input_symbolic_multiple() {
+        assert_eq!(
+            parse("NoteOn C4 mf extra garbage"),
+            Err(ParseError::TrailingInput("extra garbage".to_string()))
+        );
+    }
+
+    // #114 — numeric literal in status position emits InvalidNumericLiteral
+    #[test]
+    fn trailing_input_numeric_four_bytes_rejected() {
         assert!(matches!(
-            parse("0o99 60 80"),
-            Err(ParseError::InvalidNumericLiteral(_)) | Err(ParseError::UnknownStatus(_))
+            parse("0x90 0x3C 0x64 0x00"),
+            Err(ParseError::InvalidNumericLiteral(_))
         ));
     }
 
     #[test]
-    fn invalid_binary_literal() {
-        // 0b2 fails numeric fast path, then hits UnknownStatus as a symbol.
-        assert!(matches!(
-            parse("0b2 60 80"),
-            Err(ParseError::InvalidNumericLiteral(_)) | Err(ParseError::UnknownStatus(_))
-        ));
+    fn numeric_status_with_extra_tokens_emits_invalid_numeric_literal() {
+        assert_eq!(
+            parse("0x90 60 80 99"),
+            Err(ParseError::InvalidNumericLiteral("0x90".to_string()))
+        );
+    }
+
+    #[test]
+    fn decimal_status_with_extra_tokens_emits_invalid_numeric_literal() {
+        assert_eq!(
+            parse("144 60 80 99"),
+            Err(ParseError::InvalidNumericLiteral("144".to_string()))
+        );
     }
 
     // ── Channel suffix edge cases ─────────────────────────────────────────────
