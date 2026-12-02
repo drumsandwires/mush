@@ -52,7 +52,7 @@ impl SimplePluginCommand for Load {
         let update = plugin.rt.block_on(handle.recv());
 
         match update {
-            Some(EngineUpdate::Midi(MidiUpdate::LoadMudlAck(p))) => {
+            Some(EngineUpdate::Midi(MidiUpdate::LoadDatafileAck(p))) => {
                 let mut record = Record::new();
                 record.push("path", Value::string(p, Span::unknown()));
                 tracing::debug!("load: done");

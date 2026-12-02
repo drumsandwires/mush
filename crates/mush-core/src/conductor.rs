@@ -482,7 +482,7 @@ impl Conductor {
                             .playhead
                             .store(0, std::sync::atomic::Ordering::Release);
                         debug!(path = %path_str, events = count, tpb, "timeline loaded");
-                        self.emit_all(EngineUpdate::Midi(MidiUpdate::LoadMudlAck(path_str)))
+                        self.emit_all(EngineUpdate::Midi(MidiUpdate::LoadDatafileAck(path_str)))
                             .await;
                     }
                     Err(e) => {
@@ -513,7 +513,7 @@ impl Conductor {
                             .playhead
                             .store(0, std::sync::atomic::Ordering::Release);
                         debug!(path = %path_str, events = count, tpb, "mudl timeline loaded");
-                        self.emit_all(EngineUpdate::Midi(MidiUpdate::LoadMudlAck(path_str)))
+                        self.emit_all(EngineUpdate::Midi(MidiUpdate::LoadDatafileAck(path_str)))
                             .await;
                     }
                     Err(e) => {
@@ -1657,7 +1657,7 @@ mod tests {
         let update = handle.recv().await.unwrap();
         assert!(matches!(
             update,
-            EngineUpdate::Midi(MidiUpdate::LoadMudlAck(_))
+            EngineUpdate::Midi(MidiUpdate::LoadDatafileAck(_))
         ));
     }
 
