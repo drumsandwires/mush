@@ -118,6 +118,17 @@ pub fn load_mudl(
     smf_to_timeline(smf, sample_rate, initial_bpm)
 }
 
+/// A single tempo segment on the tempo map.
+#[derive(Debug, Clone, Copy)]
+struct TempoChange {
+    /// Absolute tick position where this tempo takes effect.
+    at_tick: u64,
+    /// Tempo in microseconds per beat.
+    us_per_beat: u64,
+    /// Absolute sample position at the start of this segment.
+    base_samples: f64,
+}
+
 /// Tracks tempo changes and converts tick positions to sample positions.
 ///
 /// A MIDI file can change tempo multiple times. Each segment between
@@ -125,9 +136,8 @@ pub fn load_mudl(
 /// segment. TempoMap accumulates these segments as changes are
 /// encountered during parsing.
 struct TempoMap {
-    /// Each entry: (absolute_tick, us_per_beat, samples_at_this_tick)
-    /// Sorted by absolute_tick ascending.
-    changes: Vec<(u64, u64, f64)>,
+    /// Sorted by `at_tick` ascending.
+    changes: Vec<TempoChange>,
     ticks_per_beat: u64,
     sample_rate: u32,
 }
@@ -136,33 +146,45 @@ impl TempoMap {
     fn new(initial_bpm: f64, ticks_per_beat: u64, sample_rate: u32) -> Self {
         let initial_us = (MICROS_PER_MINUTE / initial_bpm) as u64;
         Self {
-            changes: vec![(0, initial_us, 0.0)],
+            changes: vec![TempoChange {
+                at_tick: 0,
+                us_per_beat: initial_us,
+                base_samples: 0.0,
+            }],
             ticks_per_beat,
             sample_rate,
         }
     }
+
     /// Register a tempo change at a given absolute tick position.
     fn add_change(&mut self, at_tick: u64, us_per_beat: u64) {
-        let samples_at_change = self.ticks_to_samples(at_tick);
-        self.changes
-            .push((at_tick, us_per_beat, samples_at_change as f64));
+        let base_samples = self.ticks_to_samples(at_tick) as f64;
+        self.changes.push(TempoChange {
+            at_tick,
+            us_per_beat,
+            base_samples,
+        });
     }
 
     /// Convert an absolute tick position to an absolute sample position.
     fn ticks_to_samples(&self, absolute_tick: u64) -> u64 {
-        let (base_tick, us_per_beat, base_samples) = self
+        let change = self
             .changes
             .iter()
             .rev()
-            .find(|(tick, _, _)| *tick <= absolute_tick)
+            .find(|c| c.at_tick <= absolute_tick)
             .copied()
-            .unwrap_or((0, DEFAULT_US_PER_BEAT, 0.0));
+            .unwrap_or(TempoChange {
+                at_tick: 0,
+                us_per_beat: DEFAULT_US_PER_BEAT,
+                base_samples: 0.0,
+            });
 
-        let ticks_since_change = absolute_tick - base_tick;
-        let samples_per_tick = (us_per_beat as f64 / self.ticks_per_beat as f64)
+        let ticks_since_change = absolute_tick - change.at_tick;
+        let samples_per_tick = (change.us_per_beat as f64 / self.ticks_per_beat as f64)
             * (self.sample_rate as f64 / 1_000_000.0);
 
-        (base_samples + ticks_since_change as f64 * samples_per_tick) as u64
+        (change.base_samples + ticks_since_change as f64 * samples_per_tick) as u64
     }
 }
 
