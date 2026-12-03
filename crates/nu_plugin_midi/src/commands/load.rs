@@ -1,7 +1,3 @@
-// crates/nu_plugin_midi/src/commands/load.rs
-
-use std::path::PathBuf;
-
 use mush_core::transport::TransportCommand;
 use mush_core::update::{EngineUpdate, MidiUpdate};
 use mush_core::zmq_client::ZmqSubscriber;
@@ -15,7 +11,9 @@ pub struct Load;
 impl SimplePluginCommand for Load {
     type Plugin = MidiPlugin;
 
-    fn name(&self) -> &str { "midi load" }
+    fn name(&self) -> &str {
+        "midi load"
+    }
 
     fn description(&self) -> &str {
         "Load a MIDI or MUDL file into the conductor timeline"
@@ -52,7 +50,8 @@ impl SimplePluginCommand for Load {
         // Connect subscriber, send command, and receive response all inside
         // block_on — ZmqSubscriber::connect requires a Tokio reactor context.
         let update = plugin.rt.block_on(async {
-            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC).await
+            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC)
+                .await
                 .map_err(|e| LabeledError::new(e.to_string()))?;
             client
                 .send_command(&cmd)
@@ -74,3 +73,4 @@ impl SimplePluginCommand for Load {
         }
     }
 }
+
