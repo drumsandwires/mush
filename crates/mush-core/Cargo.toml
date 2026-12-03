@@ -5,11 +5,11 @@ version.workspace = true
 
 [features]
 reedline-shell = ["dep:reedline"]
-terminal       = ["dep:crossterm", "dep:mush-midi-codec"]
+terminal       = ["dep:crossterm"]
 
 [dependencies]
 mudld     = { workspace = true }
-mush-midi-codec = { workspace = true, optional = true }
+mush-midi-codec = { workspace = true }
 tokio     = { workspace = true }
 serde     = { workspace = true }
 reedline  = { workspace = true, optional = true }

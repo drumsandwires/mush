@@ -1,8 +1,11 @@
+// crates/nu_plugin_midi/src/commands/ports.rs
+
 use mush_core::midi::types::MidiPortDirection;
 use mush_core::transport::TransportCommand;
 use mush_core::update::{EngineUpdate, MidiUpdate};
+use mush_core::zmq_client::ZmqSubscriber;
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
-use nu_protocol::{LabeledError, Record, Signature, Span, Type, Value};
+use nu_protocol::{LabeledError, Signature, Span, Type, Value};
 
 use crate::MidiPlugin;
 
@@ -11,63 +14,70 @@ pub struct Ports;
 impl SimplePluginCommand for Ports {
     type Plugin = MidiPlugin;
 
-    fn name(&self) -> &str {
-        "midi ports"
-    }
+    fn name(&self) -> &str { "midi ports" }
+
     fn description(&self) -> &str {
-        "List available MIDI ports (input, output, and thru)"
+        "List available MIDI input and output ports"
     }
 
     fn signature(&self) -> Signature {
-        Signature::build(self.name()).input_output_type(Type::Nothing, Type::Table(vec![].into()))
+        Signature::build(self.name())
+            .input_output_type(
+                Type::Nothing,
+                Type::List(Box::new(Type::Record(vec![].into()))),
+            )
     }
 
     fn run(
         &self,
         plugin: &MidiPlugin,
-        _engine: &nu_plugin::EngineInterface,
-        _call: &EvaluatedCall,
+        engine: &nu_plugin::EngineInterface,
+        call: &EvaluatedCall,
         _input: &Value,
     ) -> Result<Value, LabeledError> {
         let _span = tracing::debug_span!("command", cmd = "ports").entered();
         tracing::debug!("ports: run");
+        engine.set_gc_disabled(true).ok();
 
         let mut client = plugin.client.lock().expect("client lock poisoned");
-        let mut handle = plugin.handle.lock().expect("handle lock poisoned");
 
-        plugin
-            .rt
-            .block_on(client.send_command(&TransportCommand::MidiDevices))
-            .map_err(|e| LabeledError::new(e.to_string()))?;
+        // Connect subscriber, send command, and receive response all inside
+        // block_on — ZmqSubscriber::connect requires a Tokio reactor context.
+        let update = plugin.rt.block_on(async {
+            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC).await
+                .map_err(|e| LabeledError::new(e.to_string()))?;
+            client
+                .send_command(&TransportCommand::MidiDevices)
+                .await
+                .map_err(|e| LabeledError::new(e.to_string()))?;
+            Ok::<_, LabeledError>(sub.recv_update().await)
+        })?;
 
-        let update = plugin.rt.block_on(handle.recv());
-        let ports = match update {
-            Some(EngineUpdate::Midi(MidiUpdate::PortList(ports))) => ports,
-            _ => {
-                return Err(LabeledError::new(
-                    "unexpected or missing response from conductor",
-                ));
+        match update {
+            Some(EngineUpdate::Midi(MidiUpdate::PortList(ports))) => {
+                let rows = ports
+                    .into_iter()
+                    .map(|p| {
+                        let direction = match p.direction {
+                            MidiPortDirection::Input  => "input",
+                            MidiPortDirection::Output => "output",
+                            MidiPortDirection::Thru   => "thru",
+                        };
+                        let mut record = nu_protocol::Record::new();
+                        record.push("index",     Value::int(p.index as i64, Span::unknown()));
+                        record.push("name",      Value::string(p.name,      Span::unknown()));
+                        record.push("direction", Value::string(direction,   Span::unknown()));
+                        Value::record(record, Span::unknown())
+                    })
+                    .collect();
+                tracing::debug!("ports: done");
+                Ok(Value::list(rows, Span::unknown()))
             }
-        };
-
-        let span = Span::unknown();
-        let rows = ports
-            .into_iter()
-            .map(|port| {
-                let direction = match port.direction {
-                    MidiPortDirection::Input => "IN",
-                    MidiPortDirection::Output => "OUT",
-                    MidiPortDirection::Thru => "THRU",
-                };
-                let mut record = Record::new();
-                record.push("direction", Value::string(direction, span));
-                record.push("index", Value::int(port.index as i64, span));
-                record.push("name", Value::string(port.name, span));
-                Value::record(record, span)
-            })
-            .collect::<Vec<_>>();
-
-        tracing::debug!("ports: done");
-        Ok(Value::list(rows, span))
+            Some(EngineUpdate::Midi(MidiUpdate::Error(e))) => {
+                Err(LabeledError::new(e).with_label("MIDI error", call.head))
+            }
+            _ => Err(LabeledError::new("unexpected response from conductor")
+                .with_label("here", call.head)),
+        }
     }
 }

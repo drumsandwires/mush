@@ -1,26 +1,30 @@
-use crate::MidiPlugin;
+// crates/nu_plugin_midi/src/commands/load.rs
+
+use std::path::PathBuf;
+
 use mush_core::transport::TransportCommand;
 use mush_core::update::{EngineUpdate, MidiUpdate};
+use mush_core::zmq_client::ZmqSubscriber;
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
-use nu_protocol::{LabeledError, Record, Signature, Span, SyntaxShape, Type, Value};
+use nu_protocol::{LabeledError, Signature, Span, SyntaxShape, Type, Value};
+
+use crate::MidiPlugin;
 
 pub struct Load;
 
 impl SimplePluginCommand for Load {
     type Plugin = MidiPlugin;
 
-    fn name(&self) -> &str {
-        "midi load"
-    }
+    fn name(&self) -> &str { "midi load" }
 
     fn description(&self) -> &str {
-        "Load a MIDI file (.mid or .mudl)"
+        "Load a MIDI or MUDL file into the conductor timeline"
     }
 
     fn signature(&self) -> Signature {
         Signature::build(self.name())
-            .required("path", SyntaxShape::Filepath, "Path to the MIDI file")
-            .input_output_type(Type::Nothing, Type::Record(vec![].into()))
+            .required("path", SyntaxShape::Filepath, "Path to .mid or .mudl file")
+            .input_output_type(Type::Nothing, Type::Nothing)
     }
 
     fn run(
@@ -32,31 +36,35 @@ impl SimplePluginCommand for Load {
     ) -> Result<Value, LabeledError> {
         let _span = tracing::debug_span!("command", cmd = "load").entered();
         tracing::debug!("load: run");
+        engine.set_gc_disabled(true).ok();
 
         let path: String = call.req(0)?;
-        let path = crate::path::resolve_path(&path, engine)?;
+        let path = PathBuf::from(path);
 
-        let cmd = match path.extension().and_then(|e| e.to_str()) {
-            Some("mudl") => TransportCommand::LoadMudl(path.clone()),
-            _ => TransportCommand::LoadMidi(path.clone()),
+        let cmd = if path.extension().and_then(|e| e.to_str()) == Some("mudl") {
+            TransportCommand::LoadMudl(path)
+        } else {
+            TransportCommand::LoadMidi(path)
         };
 
         let mut client = plugin.client.lock().expect("client lock poisoned");
-        let mut handle = plugin.handle.lock().expect("handle lock poisoned");
 
-        plugin
-            .rt
-            .block_on(client.send_command(&cmd))
-            .map_err(|e| LabeledError::new(e.to_string()))?;
-
-        let update = plugin.rt.block_on(handle.recv());
+        // Connect subscriber, send command, and receive response all inside
+        // block_on — ZmqSubscriber::connect requires a Tokio reactor context.
+        let update = plugin.rt.block_on(async {
+            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC).await
+                .map_err(|e| LabeledError::new(e.to_string()))?;
+            client
+                .send_command(&cmd)
+                .await
+                .map_err(|e| LabeledError::new(e.to_string()))?;
+            Ok::<_, LabeledError>(sub.recv_update().await)
+        })?;
 
         match update {
-            Some(EngineUpdate::Midi(MidiUpdate::LoadDatafileAck(p))) => {
-                let mut record = Record::new();
-                record.push("path", Value::string(p, Span::unknown()));
-                tracing::debug!("load: done");
-                Ok(Value::record(record, Span::unknown()))
+            Some(EngineUpdate::Midi(MidiUpdate::LoadDatafileAck(path))) => {
+                tracing::debug!(path = %path, "load: done");
+                Ok(Value::nothing(Span::unknown()))
             }
             Some(EngineUpdate::Midi(MidiUpdate::Error(e))) => {
                 Err(LabeledError::new(e).with_label("MIDI error", call.head))
@@ -66,4 +74,3 @@ impl SimplePluginCommand for Load {
         }
     }
 }
-

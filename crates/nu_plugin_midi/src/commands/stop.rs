@@ -1,66 +1,70 @@
-use crate::MidiPlugin;
+// crates/nu_plugin_midi/src/commands/stop.rs
+
 use mush_core::transport::TransportCommand;
-use mush_core::update::{AudioUpdate, EngineUpdate, MidiUpdate};
+use mush_core::update::{AudioUpdate, EngineUpdate};
+use mush_core::zmq_client::ZmqSubscriber;
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
 use nu_protocol::{LabeledError, Signature, Span, Type, Value};
+
+use crate::MidiPlugin;
 
 pub struct Stop;
 
 impl SimplePluginCommand for Stop {
     type Plugin = MidiPlugin;
 
-    fn name(&self) -> &str {
-        "midi stop"
-    }
+    fn name(&self) -> &str { "midi stop" }
 
     fn description(&self) -> &str {
-        "Stop MIDI playback or recording"
+        "Stop transport playback"
     }
 
     fn signature(&self) -> Signature {
-        Signature::build(self.name()).input_output_type(Type::Nothing, Type::Nothing)
+        Signature::build(self.name())
+            .input_output_type(Type::Nothing, Type::Nothing)
     }
 
     fn run(
         &self,
         plugin: &MidiPlugin,
-        _engine: &nu_plugin::EngineInterface,
+        engine: &nu_plugin::EngineInterface,
         call: &EvaluatedCall,
         _input: &Value,
     ) -> Result<Value, LabeledError> {
         let _span = tracing::debug_span!("command", cmd = "stop").entered();
         tracing::debug!("stop: run");
+        engine.set_gc_disabled(true).ok();
 
         let mut client = plugin.client.lock().expect("client lock poisoned");
-        let mut handle = plugin.handle.lock().expect("handle lock poisoned");
 
-        plugin
-            .rt
-            .block_on(client.send_command(&TransportCommand::Stop))
-            .map_err(|e| LabeledError::new(e.to_string()))?;
-
+        // Connect subscriber, send command, and loop for confirmation all
+        // inside block_on — ZmqSubscriber::connect requires a Tokio reactor.
+        // Loop discards unrelated updates (e.g. TransportStarted emitted by
+        // a prior `midi play` that was not consumed) until TransportStopped
+        // arrives or the conductor disconnects.
         plugin.rt.block_on(async {
+            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC)
+                .await
+                .map_err(|e| LabeledError::new(e.to_string()))?;
+            client
+                .send_command(&TransportCommand::Stop)
+                .await
+                .map_err(|e| LabeledError::new(e.to_string()))?;
+
             loop {
-                match handle.recv().await {
-                    // Recording was in progress — file written then transport stopped.
-                    Some(EngineUpdate::Midi(MidiUpdate::RecordSaved(path, count))) => {
-                        tracing::debug!(path, count, "stop: record saved");
-                        // TransportStopped will follow — consume it.
-                        continue;
-                    }
-                    Some(EngineUpdate::Midi(MidiUpdate::RecordEmpty)) => {
-                        tracing::debug!("stop: record empty");
-                        continue;
-                    }
-                    // Always emitted last by Stop handler.
+                match sub.recv_update().await {
                     Some(EngineUpdate::Audio(AudioUpdate::TransportStopped)) => {
-                        tracing::debug!("stop: transport stopped");
+                        tracing::debug!("stop: done");
                         return Ok(Value::nothing(Span::unknown()));
                     }
-                    Some(EngineUpdate::Midi(MidiUpdate::Error(e))) => {
+                    Some(EngineUpdate::Midi(mush_core::update::MidiUpdate::Error(e))) => {
                         return Err(LabeledError::new(e).with_label("MIDI error", call.head));
                     }
-                    Some(_) => continue,
+                    Some(_) => {
+                        // Skip unrelated updates — TransportStarted, PlayheadMoved,
+                        // EventDispatched, etc. may be in flight from prior commands.
+                        continue;
+                    }
                     None => {
                         return Err(LabeledError::new("conductor disconnected")
                             .with_label("here", call.head));

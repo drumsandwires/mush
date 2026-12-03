@@ -10,43 +10,35 @@ use nu_protocol::{Span, Value};
 use assert_cmd::Command;
 
 // ── helper ────────────────────────────────────────────────────────────────────
-
 fn make_plugin() -> Result<MidiPlugin, Box<dyn std::error::Error>> {
     let rt = tokio::runtime::Runtime::new()?;
     let rt_handle = rt.handle().clone();
 
-    let (conductor, midi_queue, audio_tx, midi_tx, ctx, sub_handle) =
+    let (conductor, midi_queue, audio_tx, midi_tx, ctx, client, keep_alive) =
         rt_handle.block_on(async {
             let (mut conductor, midi_queue, audio_tx, midi_tx) = Conductor::new(
                 mush_core::addrs::CMD_INPROC,
                 mush_core::addrs::PUB_INPROC,
                 44_100,
             )?;
-            let sub_handle = conductor.subscribe();
             let ctx = conductor.context().clone();
-            Ok::<_, anyhow::Error>((conductor, midi_queue, audio_tx, midi_tx, ctx, sub_handle))
+            let keep_alive = conductor.subscribe();
+            let client = ZmqClient::connect(
+                &ctx,
+                mush_core::addrs::CMD_INPROC,
+                mush_core::addrs::PUB_INPROC,
+            )?;
+            Ok::<_, anyhow::Error>((
+                conductor, midi_queue, audio_tx, midi_tx, ctx, client, keep_alive,
+            ))
         })?;
-
-    let client = rt_handle.block_on(async {
-        Ok::<_, anyhow::Error>(ZmqClient::connect(
-            &ctx,
-            mush_core::addrs::CMD_INPROC,
-            mush_core::addrs::PUB_INPROC,
-        )?)
-    })?;
-
     rt_handle.spawn(async move { conductor.run().await });
 
-    // Keep senders alive so conductor channels stay open.
+    // Forget the runtime and keep-alives so they live for the test duration.
     std::mem::forget((midi_queue, audio_tx, midi_tx));
-
-    // Keep the runtime alive for the duration of the test by leaking it.
-    // PluginTest is synchronous; the rt_handle embedded in MidiPlugin drives
-    // all async calls via block_on.
-    let handle = rt_handle.clone();
     std::mem::forget(rt);
 
-    Ok(MidiPlugin::new(client, sub_handle, handle))
+    Ok(MidiPlugin::new(client, ctx, rt_handle, keep_alive))
 }
 
 fn repo_root() -> std::path::PathBuf {

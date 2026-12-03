@@ -1,20 +1,23 @@
-use crate::MidiPlugin;
+// crates/nu_plugin_midi/src/commands/record.rs
+
 use mush_core::transport::TransportCommand;
 use mush_core::update::{EngineUpdate, MidiUpdate};
+use mush_core::zmq_client::ZmqSubscriber;
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
 use nu_protocol::{LabeledError, Signature, Span, SyntaxShape, Type, Value};
+
+use crate::MidiPlugin;
 
 pub struct Record;
 
 impl SimplePluginCommand for Record {
     type Plugin = MidiPlugin;
 
-    fn name(&self) -> &str {
-        "midi record"
-    }
+    fn name(&self) -> &str { "midi record" }
 
     fn description(&self) -> &str {
-        "Start MIDI recording"
+        "Start MIDI recording. \
+         Recording continues until `midi stop` is called."
     }
 
     fn signature(&self) -> Signature {
@@ -26,6 +29,7 @@ impl SimplePluginCommand for Record {
             )
             .input_output_type(Type::Nothing, Type::Nothing)
     }
+
     fn run(
         &self,
         plugin: &MidiPlugin,
@@ -35,6 +39,7 @@ impl SimplePluginCommand for Record {
     ) -> Result<Value, LabeledError> {
         let _span = tracing::debug_span!("command", cmd = "record").entered();
         tracing::debug!("record: run");
+        engine.set_gc_disabled(true).ok();
 
         let path: Option<String> = call.opt(0)?;
         let path = path
@@ -42,16 +47,21 @@ impl SimplePluginCommand for Record {
             .transpose()?;
 
         let mut client = plugin.client.lock().expect("client lock poisoned");
-        let mut handle = plugin.handle.lock().expect("handle lock poisoned");
 
-        plugin
-            .rt
-            .block_on(client.send_command(&TransportCommand::Record { start: true, path }))
-            .map_err(|e| LabeledError::new(e.to_string()))?;
-
+        // Connect subscriber, send command, and loop for confirmation all
+        // inside block_on — ZmqSubscriber::connect requires a Tokio reactor.
         plugin.rt.block_on(async {
+            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC).await
+                .map_err(|e| LabeledError::new(e.to_string()))?;
+            client
+                .send_command(&TransportCommand::Record { start: true, path })
+                .await
+                .map_err(|e| LabeledError::new(e.to_string()))?;
+
+            // Loop until RecordStarted confirmation — skip unrelated updates
+            // that may have been in flight from a prior command.
             loop {
-                match handle.recv().await {
+                match sub.recv_update().await {
                     Some(EngineUpdate::Midi(MidiUpdate::RecordStarted)) => {
                         tracing::debug!("record: started");
                         return Ok(Value::nothing(Span::unknown()));

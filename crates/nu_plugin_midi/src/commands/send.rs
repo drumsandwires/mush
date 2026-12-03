@@ -35,12 +35,13 @@ impl SimplePluginCommand for Send {
     fn run(
         &self,
         plugin: &MidiPlugin,
-        _engine: &nu_plugin::EngineInterface,
+        engine: &nu_plugin::EngineInterface,
         call: &EvaluatedCall,
         _input: &Value,
     ) -> Result<Value, LabeledError> {
         let _span = tracing::debug_span!("command", cmd = "send").entered();
         tracing::debug!("send: run");
+        engine.set_gc_disabled(true).ok();
 
         let status: String = call.req(0)?;
         let data: Vec<String> = call.rest(1)?;
