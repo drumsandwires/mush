@@ -5,8 +5,8 @@ use mush_core::update::{EngineUpdate, MidiUpdate};
 use mush_core::zmq_client::ZmqSubscriber;
 use nu_plugin::{EvaluatedCall, PluginCommand};
 use nu_protocol::{
-    IntoInterruptiblePipelineData, LabeledError, PipelineData,
-    Signature, Span, SyntaxShape, Type, Value,
+    IntoInterruptiblePipelineData, LabeledError, PipelineData, Signature, Span, SyntaxShape, Type,
+    Value,
 };
 
 use crate::MidiPlugin;
@@ -16,7 +16,9 @@ pub struct Monitor;
 impl PluginCommand for Monitor {
     type Plugin = MidiPlugin;
 
-    fn name(&self) -> &str { "midi monitor" }
+    fn name(&self) -> &str {
+        "midi monitor"
+    }
 
     fn description(&self) -> &str {
         "Open the MIDI input port and stream incoming events. \
@@ -53,7 +55,7 @@ impl PluginCommand for Monitor {
             .map(|s| crate::path::resolve_path(&s, engine))
             .transpose()?;
 
-        let head    = call.head;
+        let head = call.head;
         let mut client = plugin.client.lock().expect("client lock poisoned");
 
         // Connect subscriber, send Monitor command, and wait for port-open
@@ -61,7 +63,8 @@ impl PluginCommand for Monitor {
         // a Tokio reactor context. Errors here are returned immediately before
         // the stream is handed to Nu.
         plugin.rt.block_on(async {
-            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC).await
+            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC)
+                .await
                 .map_err(|e| LabeledError::new(e.to_string()))?;
             client
                 .send_command(&TransportCommand::Monitor { path })
@@ -83,8 +86,8 @@ impl PluginCommand for Monitor {
         // Client lock no longer needed — release before spawning the thread.
         drop(client);
 
-        let ctx     = plugin.ctx.clone();
-        let rt      = plugin.rt.clone();
+        let ctx = plugin.ctx.clone();
+        let rt = plugin.rt.clone();
         let signals = engine.signals().clone();
 
         let (tx, rx) = std::sync::mpsc::channel::<Value>();
@@ -100,7 +103,7 @@ impl PluginCommand for Monitor {
                 // subscriber above has already consumed the confirmation.
                 let mut stream_sub =
                     match ZmqSubscriber::connect_ready(&ctx, mush_core::addrs::PUB_INPROC).await {
-                        Ok(s)  => s,
+                        Ok(s) => s,
                         Err(e) => {
                             tracing::error!(
                                 error = %e,
@@ -117,7 +120,13 @@ impl PluginCommand for Monitor {
                         break;
                     }
 
-                    match stream_sub.recv_update().await {
+                    match stream_sub
+                        .recv_update_or_cancelled(
+                            || signals.interrupted(),
+                            std::time::Duration::from_millis(100),
+                        )
+                        .await
+                    {
                         Some(EngineUpdate::Midi(MidiUpdate::EventDispatched {
                             channel,
                             note,
@@ -125,8 +134,8 @@ impl PluginCommand for Monitor {
                         })) => {
                             let mut record = nu_protocol::Record::new();
                             record.push("channel", Value::int(channel as i64, Span::unknown()));
-                            record.push("note",    Value::int(note    as i64, Span::unknown()));
-                            record.push("vel",     Value::int(vel     as i64, Span::unknown()));
+                            record.push("note", Value::int(note as i64, Span::unknown()));
+                            record.push("vel", Value::int(vel as i64, Span::unknown()));
                             if tx.send(Value::record(record, Span::unknown())).is_err() {
                                 // Nu dropped the stream — stop quietly.
                                 tracing::debug!("monitor: stream consumer dropped");
@@ -149,3 +158,4 @@ impl PluginCommand for Monitor {
             .into_pipeline_data(call.head, engine.signals().clone()))
     }
 }
+

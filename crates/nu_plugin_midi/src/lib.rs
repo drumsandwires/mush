@@ -3,7 +3,6 @@
 mod commands;
 mod path;
 
-use mush_core::subscription::SubscriptionHandle;
 use mush_core::zmq_client::ZmqClient;
 use nu_plugin::{Plugin, PluginCommand};
 use std::sync::Mutex;
@@ -28,29 +27,14 @@ pub struct MidiPlugin {
     /// Used by `SimplePluginCommand::run` (synchronous) to block on
     /// async ZMQ operations without spawning a second runtime.
     pub(crate) rt: Handle,
-
-    /// Keep-alive subscription handle.
-    ///
-    /// Never read from. Held here solely to prevent `emit_all` from
-    /// seeing `subs.is_empty()` and shutting the conductor down.
-    /// The conductor treats zero in-process subscribers as a signal
-    /// that the session is over — this dummy handle keeps it alive
-    /// for the lifetime of the plugin process.
-    _keep_alive: SubscriptionHandle,
 }
 
 impl MidiPlugin {
-    pub fn new(
-        client:     ZmqClient,
-        ctx:        Context,
-        rt:         Handle,
-        keep_alive: SubscriptionHandle,
-    ) -> Self {
+    pub fn new(client: ZmqClient, ctx: Context, rt: Handle) -> Self {
         Self {
             client: Mutex::new(client),
             ctx,
             rt,
-            _keep_alive: keep_alive,
         }
     }
 }
@@ -76,3 +60,4 @@ impl Plugin for MidiPlugin {
         ]
     }
 }
+

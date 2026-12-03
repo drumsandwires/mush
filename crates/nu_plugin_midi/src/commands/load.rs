@@ -39,7 +39,7 @@ impl SimplePluginCommand for Load {
         engine.set_gc_disabled(true).ok();
 
         let path: String = call.req(0)?;
-        let path = PathBuf::from(path);
+        let path = crate::path::resolve_path(&path, engine)?;
 
         let cmd = if path.extension().and_then(|e| e.to_str()) == Some("mudl") {
             TransportCommand::LoadMudl(path)

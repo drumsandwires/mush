@@ -16,33 +16,39 @@ fn main() -> anyhow::Result<()> {
     let rt        = tokio::runtime::Runtime::new()?;
     let rt_handle = rt.handle().clone();
 
-    let (conductor, midi_queue, audio_tx, midi_tx, ctx, client, keep_alive) =
+    let (conductor, midi_queue, audio_tx, midi_tx, ctx, client) =
         rt_handle.block_on(async {
             let (mut conductor, midi_queue, audio_tx, midi_tx) = Conductor::new(
                 mush_core::addrs::CMD_INPROC,
                 mush_core::addrs::PUB_INPROC,
                 44_100,
             )?;
-            let ctx        = conductor.context().clone();
-            // Keep-alive: prevents emit_all from seeing subs=0 and
-            // shutting the conductor down between command invocations.
-            let keep_alive = conductor.subscribe();
-            let client     = ZmqClient::connect(
+            let ctx = conductor.context().clone();
+
+            // Keep-alive: prevents emit_all from seeing subs=0 and shutting
+            // the conductor down. Drained by a background task so the channel
+            // never fills. Must be spawned here, inside the runtime context.
+            let mut keep_alive = conductor.subscribe();
+            tokio::spawn(async move {
+                while keep_alive.recv().await.is_some() {
+                    // discard — exists only to keep subs non-empty
+                }
+            });
+
+            let client = ZmqClient::connect(
                 &ctx,
                 mush_core::addrs::CMD_INPROC,
                 mush_core::addrs::PUB_INPROC,
             )?;
-            Ok::<_, anyhow::Error>((
-                conductor, midi_queue, audio_tx, midi_tx, ctx, client, keep_alive,
-            ))
+            Ok::<_, anyhow::Error>((conductor, midi_queue, audio_tx, midi_tx, ctx, client))
         })?;
 
     // Conductor runs for the lifetime of the plugin process.
     rt_handle.spawn(async move { conductor.run().await });
 
     // Keep the runtime alive on a dedicated thread so async tasks
-    // (conductor loop, ZMQ I/O) continue running while `serve_plugin`
-    // blocks on the Nu plugin protocol.
+    // (conductor loop, ZMQ I/O, keep-alive drain) continue running
+    // while serve_plugin blocks on the Nu plugin protocol.
     let _rt_guard = std::thread::spawn(move || {
         rt.block_on(std::future::pending::<()>());
     });
@@ -51,7 +57,7 @@ fn main() -> anyhow::Result<()> {
     // the conductor to shut down.
     let _keep = (midi_queue, audio_tx, midi_tx);
 
-    let plugin = MidiPlugin::new(client, ctx, rt_handle, keep_alive);
+    let plugin = MidiPlugin::new(client, ctx, rt_handle);
     serve_plugin(&plugin, MsgPackSerializer);
     Ok(())
 }
