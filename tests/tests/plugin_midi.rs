@@ -10,43 +10,35 @@ use nu_protocol::{Span, Value};
 use assert_cmd::Command;
 
 // ── helper ────────────────────────────────────────────────────────────────────
-
 fn make_plugin() -> Result<MidiPlugin, Box<dyn std::error::Error>> {
     let rt = tokio::runtime::Runtime::new()?;
     let rt_handle = rt.handle().clone();
 
-    let (conductor, midi_queue, audio_tx, midi_tx, ctx, sub_handle) =
+    let (conductor, midi_queue, audio_tx, midi_tx, ctx, client, keep_alive) =
         rt_handle.block_on(async {
             let (mut conductor, midi_queue, audio_tx, midi_tx) = Conductor::new(
                 mush_core::addrs::CMD_INPROC,
                 mush_core::addrs::PUB_INPROC,
                 44_100,
             )?;
-            let sub_handle = conductor.subscribe();
             let ctx = conductor.context().clone();
-            Ok::<_, anyhow::Error>((conductor, midi_queue, audio_tx, midi_tx, ctx, sub_handle))
+            let keep_alive = conductor.subscribe();
+            let client = ZmqClient::connect(
+                &ctx,
+                mush_core::addrs::CMD_INPROC,
+                mush_core::addrs::PUB_INPROC,
+            )?;
+            Ok::<_, anyhow::Error>((
+                conductor, midi_queue, audio_tx, midi_tx, ctx, client, keep_alive,
+            ))
         })?;
-
-    let client = rt_handle.block_on(async {
-        Ok::<_, anyhow::Error>(ZmqClient::connect(
-            &ctx,
-            mush_core::addrs::CMD_INPROC,
-            mush_core::addrs::PUB_INPROC,
-        )?)
-    })?;
-
     rt_handle.spawn(async move { conductor.run().await });
 
-    // Keep senders alive so conductor channels stay open.
-    std::mem::forget((midi_queue, audio_tx, midi_tx));
-
-    // Keep the runtime alive for the duration of the test by leaking it.
-    // PluginTest is synchronous; the rt_handle embedded in MidiPlugin drives
-    // all async calls via block_on.
-    let handle = rt_handle.clone();
+    // Forget the runtime and keep-alives so they live for the test duration.
+    std::mem::forget((midi_queue, audio_tx, midi_tx, keep_alive));
     std::mem::forget(rt);
 
-    Ok(MidiPlugin::new(client, sub_handle, handle))
+    Ok(MidiPlugin::new(client, ctx, rt_handle))
 }
 
 fn repo_root() -> std::path::PathBuf {
@@ -169,7 +161,8 @@ fn test_nu_midi_port_set_invalid_does_not_clear_port() -> Result<(), Box<dyn std
 
 #[test]
 fn test_nu_midi_load_mid_ok() -> Result<(), Box<dyn std::error::Error>> {
-    plugin_test(make_plugin()?)?.eval("midi load fixtures/test.mid")?;
+    let path = repo_root().join("tests/fixtures/test.mid");
+    plugin_test(make_plugin()?)?.eval(&format!("midi load '{}'", path.display()))?;
     Ok(())
 }
 
@@ -177,7 +170,8 @@ fn test_nu_midi_load_mid_ok() -> Result<(), Box<dyn std::error::Error>> {
 
 #[test]
 fn test_nu_midi_load_mudl_ok() -> Result<(), Box<dyn std::error::Error>> {
-    plugin_test(make_plugin()?)?.eval("midi load fixtures/test.mudl")?;
+    let path = repo_root().join("tests/fixtures/test.mudl");
+    plugin_test(make_plugin()?)?.eval(&format!("midi load '{}'", path.display()))?;
     Ok(())
 }
 
@@ -185,8 +179,9 @@ fn test_nu_midi_load_mudl_ok() -> Result<(), Box<dyn std::error::Error>> {
 
 #[test]
 fn test_nu_midi_play_ok() -> Result<(), Box<dyn std::error::Error>> {
+    let path = repo_root().join("tests/fixtures/test.mid");
     let mut pt = plugin_test(make_plugin()?)?;
-    pt.eval("midi load fixtures/test.mid")?;
+    pt.eval(&format!("midi load '{}'", path.display()))?;
     pt.eval("midi play")?;
     pt.eval("midi stop")?;
     Ok(())

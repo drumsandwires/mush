@@ -1,5 +1,8 @@
+// crates/nu_plugin_midi/src/commands/port.rs
+
 use mush_core::transport::TransportCommand;
 use mush_core::update::{EngineUpdate, MidiUpdate};
+use mush_core::zmq_client::ZmqSubscriber;
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
 use nu_protocol::{LabeledError, Record, Signature, Span, Type, Value};
 
@@ -10,9 +13,7 @@ pub struct Port;
 impl SimplePluginCommand for Port {
     type Plugin = MidiPlugin;
 
-    fn name(&self) -> &str {
-        "midi port"
-    }
+    fn name(&self) -> &str { "midi port" }
 
     fn description(&self) -> &str {
         "Show current MIDI port assignments (in and out)"
@@ -26,22 +27,27 @@ impl SimplePluginCommand for Port {
     fn run(
         &self,
         plugin: &MidiPlugin,
-        _engine: &nu_plugin::EngineInterface,
+        engine: &nu_plugin::EngineInterface,
         call: &EvaluatedCall,
         _input: &Value,
     ) -> Result<Value, LabeledError> {
         let _span = tracing::debug_span!("command", cmd = "port").entered();
         tracing::debug!("port: run");
+        engine.set_gc_disabled(true).ok();
 
         let mut client = plugin.client.lock().expect("client lock poisoned");
-        let mut handle = plugin.handle.lock().expect("handle lock poisoned");
 
-        plugin
-            .rt
-            .block_on(client.send_command(&TransportCommand::MidiPortGet))
-            .map_err(|e| LabeledError::new(e.to_string()))?;
-
-        let update = plugin.rt.block_on(handle.recv());
+        // Connect subscriber, send command, and receive response all inside
+        // block_on — ZmqSubscriber::connect requires a Tokio reactor context.
+        let update = plugin.rt.block_on(async {
+            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC).await
+                .map_err(|e| LabeledError::new(e.to_string()))?;
+            client
+                .send_command(&TransportCommand::MidiPortGet)
+                .await
+                .map_err(|e| LabeledError::new(e.to_string()))?;
+            Ok::<_, LabeledError>(sub.recv_update().await)
+        })?;
 
         match update {
             Some(EngineUpdate::Midi(MidiUpdate::PortAssignments { input, output })) => {

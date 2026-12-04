@@ -30,12 +30,13 @@ impl SimplePluginCommand for Play {
     fn run(
         &self,
         plugin: &MidiPlugin,
-        _engine: &nu_plugin::EngineInterface,
+        engine: &nu_plugin::EngineInterface,
         _call: &EvaluatedCall,
         input: &Value,
     ) -> Result<Value, LabeledError> {
         let _span = tracing::debug_span!("command", cmd = "play").entered();
         tracing::debug!("play: run");
+        engine.set_gc_disabled(true).ok();
 
         let mut client = plugin.client.lock().expect("client lock poisoned");
 
