@@ -1,44 +1,10 @@
 use crate::MidiPlugin;
-use mush_core::midi::classify::message_type;
 use mush_core::transport::TransportCommand;
 use mush_core::update::{EngineUpdate, MidiUpdate};
 use mush_core::zmq_client::ZmqSubscriber;
-use mush_midi_codec::constants::{MIDI_CHANNEL_MASK, STATUS_SYSEX_START};
 use nu_plugin::{EvaluatedCall, PluginCommand};
 use nu_protocol::IntoPipelineData;
-use nu_protocol::{LabeledError, PipelineData, Signature, Span, SyntaxShape, Type, Value};
-
-/// Build a Nu record from a raw `MessageReceived` payload.
-///
-/// Fields: `type`, `channel`, `data`, `decoded`, `timestamp`.
-/// `channel` is `null` for system messages (status >= 0xF0).
-/// `decoded` is `null` at MVP — reserved for dissector output.
-fn make_record(data: &[u8], timestamp: u64) -> Value {
-    let span = Span::unknown();
-    let mut record = nu_protocol::Record::new();
-
-    let raw_status = data.first().copied().unwrap_or(0);
-    let is_system = raw_status >= STATUS_SYSEX_START;
-
-    let channel = if is_system {
-        Value::nothing(span)
-    } else {
-        Value::int((raw_status & MIDI_CHANNEL_MASK) as i64, span)
-    };
-
-    let data_list = Value::list(
-        data.iter().map(|b| Value::int(*b as i64, span)).collect(),
-        span,
-    );
-
-    record.push("type", Value::string(message_type(data), span));
-    record.push("channel", channel);
-    record.push("data", data_list);
-    record.push("decoded", Value::nothing(span));
-    record.push("timestamp", Value::int(timestamp as i64, span));
-
-    Value::record(record, span)
-}
+use nu_protocol::{LabeledError, PipelineData, Signature, SyntaxShape, Type, Value};
 
 pub struct Receive;
 
@@ -137,7 +103,7 @@ impl PluginCommand for Receive {
                             data,
                             timestamp,
                         })) => {
-                            events.push(make_record(&data, timestamp));
+                            events.push(crate::make_midi_record(&data, timestamp));
                         }
                         Some(EngineUpdate::Midi(MidiUpdate::ReceiveComplete(_))) => break,
                         Some(EngineUpdate::Midi(MidiUpdate::Error(e))) => {

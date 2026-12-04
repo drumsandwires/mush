@@ -8,6 +8,8 @@ use nu_plugin::{Plugin, PluginCommand};
 use std::sync::Mutex;
 use tmq::Context;
 use tokio::runtime::Handle;
+mod midi_value;
+pub(crate) use midi_value::make_midi_record;
 
 pub struct MidiPlugin {
     /// ZMQ DEALER — sends `TransportCommand`s to the conductor.
