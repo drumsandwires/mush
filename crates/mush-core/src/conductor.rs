@@ -56,7 +56,7 @@ const INITIAL_BPM: f64 = 120.0;
 ///
 /// Determines whether incoming [`InputEvent`]s are forwarded only
 /// (Monitor), also pushed to the pre-roll (Listen), or neither (Off).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 enum InputMode {
     /// No input port open.
     Off,
@@ -64,6 +64,13 @@ enum InputMode {
     Monitor,
     /// Input open, events forwarded, pre-roll fed.
     Listen,
+    /// Input open, capturing messages until count/timeout satisfied.
+    Receive {
+        count: Option<usize>,
+        timeout: Option<std::time::Duration>,
+        received: usize,
+        deadline: Option<std::time::Instant>,
+    },
 }
 
 /// The central coordinator for the mush engine.
@@ -321,6 +328,8 @@ impl Conductor {
         info!("conductor running");
         let mut drain_interval = time::interval(Duration::from_millis(1));
         drain_interval.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
+        let mut receive_poll = time::interval(Duration::from_millis(50));
+        receive_poll.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
 
         loop {
             tokio::select! {
@@ -357,6 +366,7 @@ impl Conductor {
                         self.drain_diag_queue();
                     }
                     self.drain_dispatched_queue().await;
+                    self.check_receive_timeout().await;
                     if self.shutdown {
                         break;
                     }
@@ -645,7 +655,7 @@ impl Conductor {
                         self.state.config.set_midi_input_port(Some(name.clone()));
 
                         if self.input_mode != InputMode::Off {
-                            let mode = self.input_mode;
+                            let mode = self.input_mode.clone();
                             self.start_input(mode, None).await;
                         }
 
@@ -655,6 +665,20 @@ impl Conductor {
                         .await;
                     }
                 }
+            }
+
+            TransportCommand::Receive { count, timeout } => {
+                let deadline = timeout.map(|d| std::time::Instant::now() + d);
+                self.start_input(
+                    InputMode::Receive {
+                        count,
+                        timeout,
+                        received: 0,
+                        deadline,
+                    },
+                    None,
+                )
+                .await;
             }
 
             TransportCommand::AudioHost(name) => {
@@ -734,9 +758,9 @@ impl Conductor {
             }
             Ok((handle, opened_name)) => {
                 self.midi_input = Some(handle);
-                self.input_mode = mode;
-                self.pre_roll_active = mode == InputMode::Listen;
                 info!(port = %opened_name, ?mode, "MIDI input opened");
+                self.pre_roll_active = mode == InputMode::Listen;
+                self.input_mode = mode;
                 self.emit_all(EngineUpdate::Midi(MidiUpdate::ActiveInputPort(Some(
                     opened_name,
                 ))))
@@ -774,14 +798,49 @@ impl Conductor {
             buf.push(event.clone());
         }
 
-        if self.input_mode == InputMode::Monitor {
-            let [status, note, vel] = event.bytes;
-            self.emit_all(EngineUpdate::Midi(MidiUpdate::EventDispatched {
-                channel: status & 0x0F,
-                note,
-                vel,
-            }))
-            .await;
+        match &mut self.input_mode {
+            InputMode::Monitor => {
+                let [status, note, vel] = event.bytes;
+                self.emit_all(EngineUpdate::Midi(MidiUpdate::EventDispatched {
+                    channel: status & 0x0F,
+                    note,
+                    vel,
+                }))
+                .await;
+            }
+
+            InputMode::Receive {
+                count,
+                timeout,
+                received,
+                deadline,
+            } => {
+                // Check idle timeout — reset deadline on each event.
+                if let Some(d) = timeout {
+                    *deadline = Some(std::time::Instant::now() + *d);
+                }
+
+                let data = event.bytes.to_vec();
+                let timestamp = event.wall_time.elapsed().as_micros() as u64;
+                *received += 1;
+                let received_so_far = *received;
+                let done = count.map_or(false, |n| received_so_far >= n);
+
+                self.emit_all(EngineUpdate::Midi(MidiUpdate::MessageReceived {
+                    data,
+                    timestamp,
+                }))
+                .await;
+
+                if done {
+                    let n = received_so_far;
+                    self.stop_input().await;
+                    self.emit_all(EngineUpdate::Midi(MidiUpdate::ReceiveComplete(n)))
+                        .await;
+                }
+            }
+
+            _ => {}
         }
     }
 
@@ -1061,13 +1120,13 @@ impl Conductor {
     ///
     /// Emits `Error` if no port is selected — does not fall back to
     /// `midi_queue`. The queue is solely for the RT dispatch path.
+    /// Check whether an active `Receive` session has exceeded its idle timeout.
     async fn send_raw_message(&mut self, bytes: Vec<u8>) {
-        if bytes.is_empty() || bytes.len() > 3 {
-            warn!(len = bytes.len(), "SendMessage: invalid byte length");
-            self.emit_all(EngineUpdate::Midi(MidiUpdate::Error(format!(
-                "SendMessage: invalid byte length {}",
-                bytes.len()
-            ))))
+        if bytes.is_empty() {
+            warn!("SendMessage: empty payload");
+            self.emit_all(EngineUpdate::Midi(MidiUpdate::Error(
+                "SendMessage: empty payload".into(),
+            )))
             .await;
             return;
         }
@@ -1076,20 +1135,17 @@ impl Conductor {
             None => {
                 warn!("SendMessage: no MIDI output port selected");
                 self.emit_all(EngineUpdate::Midi(MidiUpdate::Error(
-                    "no MIDI output port selected — use 'midi port <name>' first".into(),
+                    "no MIDI output port selected — use 'midi port out <name>' first".into(),
                 )))
                 .await;
             }
             Some(conn) => match conn.send(&bytes) {
                 Ok(()) => {
-                    let channel = bytes[0] & 0x0F;
-                    let note = bytes.get(1).copied().unwrap_or(0);
-                    let vel = bytes.get(2).copied().unwrap_or(0);
-                    debug!(channel, note, vel, "MIDI message sent");
+                    debug!(len = bytes.len(), "MIDI message sent");
                     self.emit_all(EngineUpdate::Midi(MidiUpdate::EventDispatched {
-                        channel,
-                        note,
-                        vel,
+                        channel: bytes[0] & 0x0F,
+                        note: bytes.get(1).copied().unwrap_or(0),
+                        vel: bytes.get(2).copied().unwrap_or(0),
                     }))
                     .await;
                 }
@@ -1101,6 +1157,39 @@ impl Conductor {
                     .await;
                 }
             },
+        }
+    }
+
+    ///
+    /// Called on every drain tick (1 ms). The fast path — any mode other than
+    /// `Receive` — is a single pattern-match and return, so there is no
+    /// measurable cost during normal playback or recording.
+    ///
+    /// The idle timeout is a *inactivity* deadline: it is reset to
+    /// `now + timeout` on every received event (see `handle_input_event`),
+    /// so the session only ends if no message arrives within the window.
+    /// This is appropriate for SysEx dumps where the device may take
+    /// arbitrarily long to start responding but should finish within a
+    /// bounded quiet period.
+    ///
+    /// Emits `MidiUpdate::ReceiveComplete(n)` and closes the input port
+    /// when the deadline is reached.
+    async fn check_receive_timeout(&mut self) {
+        let done = match &self.input_mode {
+            InputMode::Receive {
+                deadline: Some(dl), ..
+            } => std::time::Instant::now() >= *dl,
+            _ => return,
+        };
+
+        if done {
+            let n = match &self.input_mode {
+                InputMode::Receive { received, .. } => *received,
+                _ => 0,
+            };
+            self.stop_input().await;
+            self.emit_all(EngineUpdate::Midi(MidiUpdate::ReceiveComplete(n)))
+                .await;
         }
     }
 
@@ -1259,7 +1348,9 @@ impl Conductor {
                             let known = host.devices.iter().any(|d| &d.description == device_name);
 
                             if known {
-                                self.state.config.set_audio_device(Some(device_name.clone()));
+                                self.state
+                                    .config
+                                    .set_audio_device(Some(device_name.clone()));
                                 debug!(device = %device_name, "audio device selected");
                                 self.emit_all(EngineUpdate::Audio(AudioUpdate::ActiveDevice(
                                     Some(device_name.clone()),

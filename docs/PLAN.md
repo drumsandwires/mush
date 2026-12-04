@@ -644,20 +644,20 @@ Deferred to post-MVP:
 
 ### 9.0 Confirm MVP command surface end-to-end
 
-- [ ] `midi ports` — returns structured port list
-- [ ] `midi port` — returns active port name
-- [ ] `midi port <name>` — sets active port
-- [ ] `midi load song.mid` — loads SMF file
-- [ ] `midi load song.mudl` — loads MUDL file
-- [ ] `midi play` — audible output on connected synth
-- [ ] `midi stop` — stops playback cleanly
-- [ ] `open song.mudl | midi play` — pipeline play
-- [ ] `open song.mudl | where note > 60 | midi play` — filtered pipeline
-- [ ] `midi send <msg>` — raw message delivered to port
-- [ ] `midi monitor` — streams live events, autosaves pre-roll
-- [ ] `midi record` — on-demand bounded capture
-- [ ] `midi save song.mudl` — saves timeline
-- [ ] `midi save song.mid` — saves as SMF
+- [x] `midi ports` — returns structured port list
+- [x] `midi port` — returns active port name
+- [x] `midi port <name>` — sets active port
+- [x] `midi load song.mid` — loads SMF file
+- [x] `midi load song.mudl` — loads MUDL file
+- [x] `midi play` — audible output on connected synth
+- [x] `midi stop` — stops playback cleanly
+- [x] `open song.mudl | midi play` — pipeline play
+- [x] `open song.mudl | where note > 60 | midi play` — filtered pipeline
+- [x] `midi send <msg>` — raw message delivered to port
+- [x] `midi monitor` — streams live events, autosaves pre-roll
+- [x] `midi record` — on-demand bounded capture
+- [x] `midi save song.mudl` — saves timeline
+- [x] `midi save song.mid` — saves as SMF
 - [ ] `audio hosts` — returns host list
 - [ ] `audio host` — returns active host
 - [ ] `audio host <name>` — sets active host
@@ -669,21 +669,16 @@ Deferred to post-MVP:
 
 ### 9.1 Cleanup
 
-- [ ] 9.1.1  Assess `display.rs` in `mish-midi-core` — move or keep
-- [ ] 9.1.2  Assess `display.rs` in `mash-audio-core` — move or keep
-- [ ] 9.1.3  Assess `tasks.rs` in `mish-midi-core` — delete or keep
-- [ ] 9.1.4  Assess `tasks.rs` in `mash-audio-core` — delete or keep
-- [ ] 9.1.5  Delete `mush-commands` crate
-   — superseded by `TransportCommand` in `mush-core`
-   — remove from workspace `Cargo.toml`
-   — confirm no remaining dependents before deletion
-- [ ] 9.1.6  Delete all `evaluator_legacy.rs` files
-- [ ] 9.1.7  Remove deprecated `MidiEngine::devices_refresh()`
-   — last callers removed in task 7.3
-- [ ] 9.1.8  Remove deprecated `MidiEngine::invalidate_devices_cache()`
-   — last callers removed in task 7.3
-- [ ] 9.1.9  Confirm `commands/ports_refresh.rs` deleted (8.1.5)
-- [ ] 9.1.10 Confirm `commands/devices_refresh.rs` deleted (8.2.3)
+- [ ] 9.1.1  
+- [ ] 9.1.2  
+- [ ] 9.1.3  
+- [ ] 9.1.4  
+- [ ] 9.1.5 
+- [ ] 9.1.6  
+- [ ] 9.1.7  
+- [ ] 9.1.8  
+- [ ] 9.1.9  
+- [ ] 9.1.10 
 
 ### 9.2 CI
 
@@ -711,14 +706,6 @@ Deferred to post-MVP:
 - [ ] 9.3.7  `mush-shell` REPL — full MIDI + audio command set functional
 - [ ] 9.3.8  `nu_plugin_midi` — all commands functional in Nushell
 - [ ] 9.3.9  `nu_plugin_live_audio` — all commands functional in Nushell
-- [ ] 9.3.10 `midi monitor` — streams and cancels cleanly
-- [ ] 9.3.11 `open song.mudl | midi play` — audible output on connected synth
-- [ ] 9.3.12 `open song.mudl | where note > 60 | midi play` — filtered pipeline works
-- [ ] 9.3.13 ZMQ inproc — command + update roundtrip in same process
-- [ ] 9.3.14 ZMQ TCP — shell in separate process sends command, receives update
-- [ ] 9.3.15 All deprecated methods removed
-- [ ] 9.3.16 All legacy evaluator files deleted
-- [ ] 9.3.17 All `display.rs` files assessed and resolved
 
 #### Post-MVP — Audio Record and Monitor
 

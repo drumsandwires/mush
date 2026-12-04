@@ -87,6 +87,15 @@ pub enum MidiUpdate {
     /// Capture stopped but no events were recorded — nothing written.
     RecordEmpty,
 
+    /// A raw MIDI message was received on the input port during a `Receive` session.
+    /// `data` is the complete message bytes.
+    /// `timestamp` is microseconds since the session started.
+    MessageReceived { data: Vec<u8>, timestamp: u64 },
+
+    /// Acknowledgement that a `Receive` session completed.
+    /// Payload is the number of messages captured.
+    ReceiveComplete(usize),
+
     /// A non-fatal error from the MIDI subsystem.
     Error(String),
 }

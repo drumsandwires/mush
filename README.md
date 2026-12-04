@@ -204,7 +204,7 @@ cargo nextest run --package tests --profile ci
 > Build all workspace crates
 
 ```sh
-cargo build --workspace && cargo nextest run --workspace
+cargo build --workspace --release && cargo nextest run --workspace
 ```
 
 ### test unit
@@ -376,13 +376,11 @@ tokio-console --log trace --log-dir . http://127.0.0.1:6669
 gh issue list --state open --json number,title,labels,milestone | from json | select number title
 ```
 
-## coverage
-> Regenerate the TEST.md coverage matrix from the last nextest run
 
 ## coverage
 > Regenerate the TEST.md coverage matrix from the last nextest run
 
 ```sh
-NEXTEST_EXPERIMENTAL_LIBTEST_JSON=1 cargo nextest run --workspace --message-format libtest-json > target/nextest-results.json
+NEXTEST_EXPERIMENTAL_LIBTEST_JSON=1 cargo nextest run --workspace --release --message-format libtest-json > target/nextest-results.json
 nu scripts/generate-matrix.nu
 ```

@@ -245,6 +245,7 @@ pub enum TransportCommand {
     LoadMidi(PathBuf),
 
     /// Load a MUDL file (.mudl) and build the timeline from it.
+    ///
     /// MUDL is a KDL-based format for mush MIDI event sequences.
     LoadMudl(PathBuf),
 
@@ -262,6 +263,19 @@ pub enum TransportCommand {
     /// Used for live input, panic, and test commands.
     /// Payload is 1–3 bytes of standard MIDI wire format.
     SendMessage(Vec<u8>),
+
+    /// Capture incoming MIDI messages until count, timeout, or Ctrl-C.
+    /// Primarily for SysEx dumps and device queries.
+    ///
+    /// `count`   — stop after this many complete messages.
+    /// `timeout` — stop after this duration of inactivity (idle timeout).
+    ///
+    /// Conductor emits `MidiUpdate::MessageReceived` for each message,
+    /// then `MidiUpdate::ReceiveComplete(n)` when the session ends.
+    Receive {
+        count: Option<usize>,
+        timeout: Option<std::time::Duration>,
+    },
 
     // ── Recording ─────────────────────────────────────────────────
     /// Start or stop MIDI capture.
@@ -450,7 +464,8 @@ mod tests {
     #[test]
     fn set_and_clear_midi_input_port() {
         let ts = TransportState::new(120.0);
-        ts.config.set_midi_input_port(Some("IAC Driver Bus 1".into()));
+        ts.config
+            .set_midi_input_port(Some("IAC Driver Bus 1".into()));
         assert_eq!(ts.config.midi_input_port(), Some("IAC Driver Bus 1".into()));
         ts.config.set_midi_input_port(None);
         assert_eq!(ts.config.midi_input_port(), None);
