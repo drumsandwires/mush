@@ -1,23 +1,16 @@
 use crate::MidiPlugin;
+use mush_core::midi::classify::message_type;
 use mush_core::transport::TransportCommand;
 use mush_core::update::{EngineUpdate, MidiUpdate};
-use mush_midi_codec::constants::{
-    MIDI_CHANNEL_MASK, MIDI_STATUS_MASK, STATUS_ACTIVE_SENSING, STATUS_CHANNEL_PRESSURE,
-    STATUS_CONTINUE, STATUS_CONTROL_CHANGE, STATUS_MTC_QUARTER_FRAME, STATUS_NOTE_OFF,
-    STATUS_NOTE_ON, STATUS_PITCH_BEND, STATUS_POLY_PRESSURE, STATUS_PROGRAM_CHANGE,
-    STATUS_SONG_POSITION, STATUS_SONG_SELECT, STATUS_START, STATUS_STOP, STATUS_SYSEX_END,
-    STATUS_SYSEX_START, STATUS_SYSTEM_RESET, STATUS_TIMING_CLOCK, STATUS_TUNE_REQUEST,
-};
+use mush_core::zmq_client::ZmqSubscriber;
+use mush_midi_codec::constants::{MIDI_CHANNEL_MASK, STATUS_SYSEX_START};
 use nu_plugin::{EvaluatedCall, PluginCommand};
-use nu_protocol::{
-    IntoInterruptiblePipelineData, LabeledError, PipelineData, Signature, Span, SyntaxShape, Type,
-    Value,
-};
-use std::time::Duration;
+use nu_protocol::IntoPipelineData;
+use nu_protocol::{LabeledError, PipelineData, Signature, Span, SyntaxShape, Type, Value};
 
 /// Build a Nu record from a raw `MessageReceived` payload.
 ///
-/// Fields: `type`, `channel`, `data`, `decoded`.
+/// Fields: `type`, `channel`, `data`, `decoded`, `timestamp`.
 /// `channel` is `null` for system messages (status >= 0xF0).
 /// `decoded` is `null` at MVP — reserved for dissector output.
 fn make_record(data: &[u8], timestamp: u64) -> Value {
@@ -26,37 +19,6 @@ fn make_record(data: &[u8], timestamp: u64) -> Value {
 
     let raw_status = data.first().copied().unwrap_or(0);
     let is_system = raw_status >= STATUS_SYSEX_START;
-
-    // Channel-voice: mask off channel nibble before matching.
-    // System: compare directly.
-    let type_str = if is_system {
-        match raw_status {
-            s if s == STATUS_SYSEX_START => "SysEx",
-            s if s == STATUS_MTC_QUARTER_FRAME => "MTC",
-            s if s == STATUS_SONG_POSITION => "SongPosition",
-            s if s == STATUS_SONG_SELECT => "SongSelect",
-            s if s == STATUS_TUNE_REQUEST => "TuneRequest",
-            s if s == STATUS_SYSEX_END => "SysExEnd",
-            s if s == STATUS_TIMING_CLOCK => "Clock",
-            s if s == STATUS_START => "Start",
-            s if s == STATUS_CONTINUE => "Continue",
-            s if s == STATUS_STOP => "Stop",
-            s if s == STATUS_ACTIVE_SENSING => "ActiveSensing",
-            s if s == STATUS_SYSTEM_RESET => "SystemReset",
-            _ => "Unknown",
-        }
-    } else {
-        match raw_status & MIDI_STATUS_MASK {
-            s if s == STATUS_NOTE_OFF => "NoteOff",
-            s if s == STATUS_NOTE_ON => "NoteOn",
-            s if s == STATUS_POLY_PRESSURE => "PolyAftertouch",
-            s if s == STATUS_CONTROL_CHANGE => "ControlChange",
-            s if s == STATUS_PROGRAM_CHANGE => "ProgramChange",
-            s if s == STATUS_CHANNEL_PRESSURE => "ChannelAftertouch",
-            s if s == STATUS_PITCH_BEND => "PitchBend",
-            _ => "Unknown",
-        }
-    };
 
     let channel = if is_system {
         Value::nothing(span)
@@ -69,7 +31,7 @@ fn make_record(data: &[u8], timestamp: u64) -> Value {
         span,
     );
 
-    record.push("type", Value::string(type_str, span));
+    record.push("type", Value::string(message_type(data), span));
     record.push("channel", channel);
     record.push("data", data_list);
     record.push("decoded", Value::nothing(span));
@@ -137,50 +99,59 @@ impl PluginCommand for Receive {
         let timeout_ns: Option<i64> = call.get_flag("timeout")?;
 
         let count = count.map(|n| n as usize);
-        // Nu Duration values are nanoseconds as i64.
-        let timeout = timeout_ns.map(|ns| Duration::from_nanos(ns as u64));
+        let timeout = timeout_ns.map(|ns| std::time::Duration::from_nanos(ns as u64));
 
         let mut client = plugin.client.lock().expect("client lock poisoned");
 
+        let signals = engine.signals().clone();
+        let ctx = plugin.ctx.clone();
+        let head = call.head;
+
         plugin
             .rt
-            .block_on(client.send_command(&TransportCommand::Receive { count, timeout }))
-            .map_err(|e| LabeledError::new(e.to_string()))?;
+            .block_on(async {
+                let mut sub = ZmqSubscriber::connect_ready(&ctx, mush_core::addrs::PUB_INPROC)
+                    .await
+                    .map_err(|e| LabeledError::new(e.to_string()))?;
 
-        // Subscribe and collect until ReceiveComplete or cancellation.
-        let mut subscriber = plugin
-            .rt
-            .block_on(plugin.subscriber())
-            .map_err(|e| LabeledError::new(e.to_string()))?;
+                client
+                    .send_command(&TransportCommand::Receive { count, timeout })
+                    .await
+                    .map_err(|e| LabeledError::new(e.to_string()))?;
 
-        let cancelled = || engine.signals().interrupted();
-        let poll = std::time::Duration::from_millis(50);
+                let mut events: Vec<Value> = Vec::new();
 
-        let mut events: Vec<Value> = Vec::new();
-
-        loop {
-            match plugin
-                .rt
-                .block_on(subscriber.recv_update_or_cancelled(cancelled, poll))
-            {
-                None => break, // cancelled or socket closed
-                Some(EngineUpdate::Midi(MidiUpdate::MessageReceived { data, timestamp })) => {
-                    events.push(make_record(&data, timestamp));
+                loop {
+                    if signals.interrupted() {
+                        break;
+                    }
+                    match sub
+                        .recv_update_or_cancelled(
+                            || signals.interrupted(),
+                            std::time::Duration::from_millis(50),
+                        )
+                        .await
+                    {
+                        None => break,
+                        Some(EngineUpdate::Midi(MidiUpdate::MessageReceived {
+                            data,
+                            timestamp,
+                        })) => {
+                            events.push(make_record(&data, timestamp));
+                        }
+                        Some(EngineUpdate::Midi(MidiUpdate::ReceiveComplete(_))) => break,
+                        Some(EngineUpdate::Midi(MidiUpdate::Error(e))) => {
+                            return Err(LabeledError::new(e).with_label("conductor error", head));
+                        }
+                        Some(_) => continue,
+                    }
                 }
-                Some(EngineUpdate::Midi(MidiUpdate::ReceiveComplete(_))) => break,
-                Some(EngineUpdate::Midi(MidiUpdate::Error(e))) => {
-                    return Err(LabeledError::new(e).with_label("conductor error", call.head));
-                }
-                Some(_) => continue,
-            }
-        }
 
-        let span = call.head;
-        Ok(events.into_iter().into_pipeline_data_with_metadata(
-            span,
-            engine.signals().clone(),
-            None,
-        ))
+                Ok(events)
+            })
+            .map(|events| {
+                let span = call.head;
+                Value::list(events, span).into_pipeline_data()
+            })
     }
 }
-

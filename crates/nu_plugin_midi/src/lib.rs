@@ -53,6 +53,7 @@ impl Plugin for MidiPlugin {
             Box::new(commands::PortIn),
             Box::new(commands::PortOut),
             Box::new(commands::Send),
+            Box::new(commands::Receive),
             Box::new(commands::Play),
             Box::new(commands::Stop),
             Box::new(commands::Record),
@@ -60,4 +61,3 @@ impl Plugin for MidiPlugin {
         ]
     }
 }
-

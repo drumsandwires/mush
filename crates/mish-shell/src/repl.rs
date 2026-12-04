@@ -1,10 +1,10 @@
 use clap::{Parser, Subcommand};
 use mush_core::Response;
+use mush_core::midi::classify::message_type;
 use mush_core::transport::TransportCommand;
 use mush_core::update::{EngineUpdate, MidiUpdate};
 use mush_core::zmq_client::ZmqClient;
 use mush_tracing::tracing;
-
 use std::path::PathBuf;
 
 use crate::version;
@@ -409,41 +409,5 @@ async fn handle_receive(
             if n == 1 { "" } else { "s" }
         ));
         Response::Output(out.join("\n"))
-    }
-}
-
-/// Classify a raw MIDI message by its status byte.
-///
-/// Uses constants from `mush_midi_codec` — no magic numbers.
-fn message_type(data: &[u8]) -> &'static str {
-    use mush_midi_codec::constants::*;
-    let status = data.first().copied().unwrap_or(0);
-    if status >= STATUS_SYSEX_START {
-        match status {
-            s if s == STATUS_SYSEX_START => "SysEx",
-            s if s == STATUS_MTC_QUARTER_FRAME => "MTC",
-            s if s == STATUS_SONG_POSITION => "SongPosition",
-            s if s == STATUS_SONG_SELECT => "SongSelect",
-            s if s == STATUS_TUNE_REQUEST => "TuneRequest",
-            s if s == STATUS_SYSEX_END => "SysExEnd",
-            s if s == STATUS_TIMING_CLOCK => "Clock",
-            s if s == STATUS_START => "Start",
-            s if s == STATUS_CONTINUE => "Continue",
-            s if s == STATUS_STOP => "Stop",
-            s if s == STATUS_ACTIVE_SENSING => "ActiveSensing",
-            s if s == STATUS_SYSTEM_RESET => "SystemReset",
-            _ => "Unknown",
-        }
-    } else {
-        match status & MIDI_STATUS_MASK {
-            s if s == STATUS_NOTE_OFF => "NoteOff",
-            s if s == STATUS_NOTE_ON => "NoteOn",
-            s if s == STATUS_POLY_PRESSURE => "PolyAftertouch",
-            s if s == STATUS_CONTROL_CHANGE => "ControlChange",
-            s if s == STATUS_PROGRAM_CHANGE => "ProgramChange",
-            s if s == STATUS_CHANNEL_PRESSURE => "ChannelAftertouch",
-            s if s == STATUS_PITCH_BEND => "PitchBend",
-            _ => "Unknown",
-        }
     }
 }
