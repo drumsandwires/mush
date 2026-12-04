@@ -73,6 +73,13 @@ enum InputMode {
     },
 }
 
+/// Distinguishes `.mid` from `.mudl` in [`Conductor::cmd_midi_load`].
+#[derive(Debug, Clone, Copy)]
+enum LoadFormat {
+    Mid,
+    Mudl,
+}
+
 /// The central coordinator for the mush engine.
 ///
 /// Owns the ZMQ transport, receives updates from the Clock and
@@ -446,262 +453,254 @@ impl Conductor {
         debug!(?cmd, "handle_command");
         match cmd {
             // ── Transport ─────────────────────────────────────────
-            TransportCommand::Play => {
-                info!("Play");
-                self.start_clock();
-                self.emit_all(EngineUpdate::Audio(AudioUpdate::TransportStarted))
-                    .await;
-            }
-
-            TransportCommand::Stop => {
-                info!("Stop");
-                // If a recording is in progress, save it before stopping.
-                if self.record_buffer.is_some() {
-                    self.stop_record(None).await;
-                }
-                self.stop_clock();
-                self.emit_all(EngineUpdate::Audio(AudioUpdate::TransportStopped))
-                    .await;
-            }
-
-            TransportCommand::SetBpm(bpm) => {
-                self.state.set_bpm(bpm);
-                debug!(bpm, "SetBpm");
-            }
-
-            TransportCommand::Seek(pos) => {
-                let tl = self.timeline.read().unwrap();
-                self.state.seek(pos, &*tl);
-                debug!(pos, "Seek");
-            }
-
-            // ── File I/O ──────────────────────────────────────────
-            TransportCommand::LoadMidi(path) => {
-                let bpm = self.state.bpm();
-                let result = load_midi(&path, self.sample_rate, bpm).map_err(|e| e.to_string());
-                match result {
-                    Ok((events, tpb)) => {
-                        let path_str = path.display().to_string();
-                        let count = events.len();
-                        *self.timeline.write().unwrap() = events;
-                        self.ticks_per_beat = tpb;
-                        self.state
-                            .next_event_idx
-                            .store(0, std::sync::atomic::Ordering::Release);
-                        self.state
-                            .playhead
-                            .store(0, std::sync::atomic::Ordering::Release);
-                        debug!(path = %path_str, events = count, tpb, "timeline loaded");
-                        self.emit_all(EngineUpdate::Midi(MidiUpdate::LoadDatafileAck(path_str)))
-                            .await;
-                    }
-                    Err(e) => {
-                        warn!(path = %path.display(), error = %e, "LoadMidi failed");
-                        self.emit_all(EngineUpdate::Midi(MidiUpdate::Error(format!(
-                            "LoadMidi failed: {e}"
-                        ))))
-                        .await;
-                    }
-                }
-            }
-
-            TransportCommand::LoadMudl(path) => {
-                let bpm = self.state.bpm();
-                let sr = self.sample_rate;
-                let result =
-                    crate::midi::timeline::load_mudl(&path, sr, bpm).map_err(|e| e.to_string());
-                match result {
-                    Ok((events, tpb)) => {
-                        let path_str = path.display().to_string();
-                        let count = events.len();
-                        *self.timeline.write().unwrap() = events;
-                        self.ticks_per_beat = tpb;
-                        self.state
-                            .next_event_idx
-                            .store(0, std::sync::atomic::Ordering::Release);
-                        self.state
-                            .playhead
-                            .store(0, std::sync::atomic::Ordering::Release);
-                        debug!(path = %path_str, events = count, tpb, "mudl timeline loaded");
-                        self.emit_all(EngineUpdate::Midi(MidiUpdate::LoadDatafileAck(path_str)))
-                            .await;
-                    }
-                    Err(e) => {
-                        warn!(path = %path.display(), error = %e, "LoadMudl failed");
-                        self.emit_all(EngineUpdate::Midi(MidiUpdate::Error(format!(
-                            "LoadMudl failed: {e}"
-                        ))))
-                        .await;
-                    }
-                }
-            }
-
-            TransportCommand::Save(path) => {
-                let timeline = self.timeline.read().unwrap().clone();
-                let bpm = self.state.bpm();
-                let sr = self.sample_rate;
-                let tpb = self.ticks_per_beat;
-
-                match crate::midi::save::save_timeline(&timeline, &path, bpm, sr, tpb) {
-                    Ok(()) => {
-                        let path_str = path.display().to_string();
-                        info!(path = %path_str, "timeline saved");
-                        self.emit_all(EngineUpdate::Midi(MidiUpdate::SaveAck(path_str)))
-                            .await;
-                    }
-                    Err(e) => {
-                        warn!(path = %path.display(), error = %e, "Save failed");
-                        self.emit_all(EngineUpdate::Midi(MidiUpdate::Error(format!(
-                            "Save failed: {e}"
-                        ))))
-                        .await;
-                    }
-                }
-            }
-
-            // ── Event streaming ───────────────────────────────────
-            TransportCommand::QueueEvent(event) => {
-                self.queue_event(event);
-            }
-
-            TransportCommand::SendMessage(bytes) => {
-                self.send_raw_message(bytes).await;
-            }
-
-            // ── Recording ─────────────────────────────────────────
-            TransportCommand::Monitor { path } => {
-                self.start_input(InputMode::Monitor, path).await;
-            }
-
-            TransportCommand::Listen { path } => {
-                self.start_input(InputMode::Listen, path).await;
-            }
-
-            TransportCommand::Ignore => {
-                self.stop_input().await;
-            }
-
+            TransportCommand::Play => self.cmd_transp_play().await,
+            TransportCommand::Stop => self.cmd_transp_stop().await,
+            TransportCommand::SetBpm(bpm) => self.cmd_transp_set_bpm(bpm).await,
+            TransportCommand::Seek(pos) => self.cmd_transp_seek(pos).await,
+            TransportCommand::QueueEvent(event) => self.cmd_transp_queue_event(event).await,
+            TransportCommand::Record { start, path } => self.cmd_transp_record(start, path).await,
             TransportCommand::SetAutosavePath(path) => {
-                self.pre_roll.set_autosave_path(Some(path));
+                self.cmd_transp_set_autosave_path(path).await
             }
 
-            TransportCommand::Record { start, path } => {
-                if start {
-                    self.start_record(path).await;
-                } else {
-                    self.stop_record(path).await;
-                }
-            }
-
-            // ── Device selection ──────────────────────────────────
-            TransportCommand::MidiPortGet => {
-                let raw_input = self.state.config.midi_input_port();
-                let raw_output = self.state.config.midi_port();
-
-                let input = raw_input.map(|s| resolve_display_name(&s, MidiPortDirection::Input));
-
-                let output = raw_output;
-                self.emit_all(EngineUpdate::Midi(MidiUpdate::PortAssignments {
-                    input,
-                    output,
-                }))
-                .await;
-            }
-
-            TransportCommand::MidiOutputPort(selector) => {
-                match selector {
-                    // MidiOutputPort None arm
-                    None => {
-                        let input = self.state.config.midi_input_port();
-                        let output = self.state.config.midi_port();
-                        self.emit_all(EngineUpdate::Midi(MidiUpdate::PortAssignments {
-                            input,
-                            output,
-                        }))
-                        .await;
-                    }
-                    Some(ref s) => {
-                        let resolved = self.resolve_and_emit(s, MidiPortDirection::Output).await;
-                        if resolved.is_none() {
-                            return;
-                        }
-                        self.select_midi_port(resolved).await;
-                    }
-                }
-            }
-
-            TransportCommand::MidiInputPort(selector) => {
-                match selector {
-                    None => {
-                        let raw_input = self.state.config.midi_input_port();
-                        let raw_output = self.state.config.midi_port();
-                        let input =
-                            raw_input.map(|s| resolve_display_name(&s, MidiPortDirection::Input));
-                        let output = raw_output; // already stored as resolved name
-                        self.emit_all(EngineUpdate::Midi(MidiUpdate::PortAssignments {
-                            input,
-                            output,
-                        }))
-                        .await;
-                    }
-                    Some(name) => {
-                        // Resolve eagerly — bail on failure, do not store bad selector.
-                        let display_name =
-                            match self.resolve_and_emit(&name, MidiPortDirection::Input).await {
-                                None => return, // resolve_and_emit already emitted the error
-                                Some(n) => n,
-                            };
-
-                        self.state.config.set_midi_input_port(Some(name.clone()));
-
-                        if self.input_mode != InputMode::Off {
-                            let mode = self.input_mode.clone();
-                            self.start_input(mode, None).await;
-                        }
-
-                        self.emit_all(EngineUpdate::Midi(MidiUpdate::ActiveInputPort(Some(
-                            display_name,
-                        ))))
-                        .await;
-                    }
-                }
-            }
-
+            // ── MIDI ──────────────────────────────────────────────
+            TransportCommand::LoadMidi(path) => self.cmd_midi_load(path, LoadFormat::Mid).await,
+            TransportCommand::LoadMudl(path) => self.cmd_midi_load(path, LoadFormat::Mudl).await,
+            TransportCommand::Save(path) => self.cmd_midi_save(path).await,
+            TransportCommand::Monitor { path } => self.cmd_midi_monitor(path).await,
+            TransportCommand::Listen { path } => self.cmd_midi_listen(path).await,
+            TransportCommand::Ignore => self.cmd_midi_ignore().await,
             TransportCommand::Receive { count, timeout } => {
-                let deadline = timeout.map(|d| std::time::Instant::now() + d);
-                self.start_input(
-                    InputMode::Receive {
-                        count,
-                        timeout,
-                        received: 0,
-                        deadline,
-                    },
-                    None,
-                )
+                self.cmd_midi_receive(count, timeout).await
+            }
+            TransportCommand::SendMessage(bytes) => self.cmd_midi_send(bytes).await,
+            TransportCommand::MidiPortGet => self.cmd_midi_port_get().await,
+            TransportCommand::MidiOutputPort(selector) => self.cmd_midi_port_output(selector).await,
+            TransportCommand::MidiInputPort(selector) => self.cmd_midi_port_input(selector).await,
+            TransportCommand::MidiDevices => self.cmd_midi_devices().await,
+
+            // ── Audio ─────────────────────────────────────────────
+            TransportCommand::AudioHost(name) => self.cmd_audio_host(name).await,
+            TransportCommand::AudioDevice(name) => self.cmd_audio_device(name).await,
+            TransportCommand::AudioDevices => self.cmd_audio_devices().await,
+            TransportCommand::AudioHosts => self.cmd_audio_hosts().await,
+        }
+    }
+
+    // ── Transport handlers ────────────────────────────────────────────────────
+
+    async fn cmd_transp_play(&mut self) {
+        info!("Play");
+        self.start_clock();
+        self.emit_all(EngineUpdate::Audio(AudioUpdate::TransportStarted))
+            .await;
+    }
+
+    async fn cmd_transp_stop(&mut self) {
+        info!("Stop");
+        if self.record_buffer.is_some() {
+            self.stop_record(None).await;
+        }
+        self.stop_clock();
+        self.emit_all(EngineUpdate::Audio(AudioUpdate::TransportStopped))
+            .await;
+    }
+
+    async fn cmd_transp_set_bpm(&mut self, bpm: f64) {
+        self.state.set_bpm(bpm);
+        debug!(bpm, "SetBpm");
+    }
+
+    async fn cmd_transp_seek(&mut self, pos: u64) {
+        let tl = self.timeline.read().unwrap();
+        self.state.seek(pos, &*tl);
+        debug!(pos, "Seek");
+    }
+
+    async fn cmd_transp_queue_event(&mut self, event: MidiEvent) {
+        self.queue_event(event);
+    }
+
+    async fn cmd_transp_record(&mut self, start: bool, path: Option<PathBuf>) {
+        if start {
+            self.start_record(path).await;
+        } else {
+            self.stop_record(path).await;
+        }
+    }
+
+    async fn cmd_transp_set_autosave_path(&mut self, path: PathBuf) {
+        self.pre_roll.set_autosave_path(Some(path));
+    }
+
+    // ── MIDI handlers ─────────────────────────────────────────────────────────
+
+    async fn cmd_midi_load(&mut self, path: PathBuf, format: LoadFormat) {
+        let bpm = self.state.bpm();
+        let sr = self.sample_rate;
+
+        let result = match format {
+            LoadFormat::Mid => load_midi(&path, sr, bpm).map_err(|e| e.to_string()),
+            LoadFormat::Mudl => {
+                crate::midi::timeline::load_mudl(&path, sr, bpm).map_err(|e| e.to_string())
+            }
+        };
+
+        let label = match format {
+            LoadFormat::Mid => "LoadMidi",
+            LoadFormat::Mudl => "LoadMudl",
+        };
+
+        match result {
+            Ok((events, tpb)) => {
+                let path_str = path.display().to_string();
+                let count = events.len();
+                *self.timeline.write().unwrap() = events;
+                self.ticks_per_beat = tpb;
+                self.state
+                    .next_event_idx
+                    .store(0, std::sync::atomic::Ordering::Release);
+                self.state
+                    .playhead
+                    .store(0, std::sync::atomic::Ordering::Release);
+                debug!(path = %path_str, events = count, tpb, "{label} loaded");
+                self.emit_all(EngineUpdate::Midi(MidiUpdate::LoadDatafileAck(path_str)))
+                    .await;
+            }
+            Err(e) => {
+                warn!(path = %path.display(), error = %e, "{label} failed");
+                self.emit_all(EngineUpdate::Midi(MidiUpdate::Error(format!(
+                    "{label} failed: {e}"
+                ))))
                 .await;
-            }
-
-            TransportCommand::AudioHost(name) => {
-                self.select_audio_host(name).await;
-            }
-
-            TransportCommand::AudioDevice(name) => {
-                self.select_audio_device(name).await;
-            }
-
-            TransportCommand::AudioDevices => {
-                self.enumerate_audio_devices().await;
-            }
-
-            TransportCommand::AudioHosts => {
-                self.enumerate_audio_hosts().await;
-            }
-
-            // ── Enumeration ───────────────────────────────────────
-            TransportCommand::MidiDevices => {
-                self.enumerate_midi_devices().await;
             }
         }
+    }
+
+    async fn cmd_midi_save(&mut self, path: PathBuf) {
+        let timeline = self.timeline.read().unwrap().clone();
+        let bpm = self.state.bpm();
+        let sr = self.sample_rate;
+        let tpb = self.ticks_per_beat;
+
+        match crate::midi::save::save_timeline(&timeline, &path, bpm, sr, tpb) {
+            Ok(()) => {
+                let path_str = path.display().to_string();
+                info!(path = %path_str, "timeline saved");
+                self.emit_all(EngineUpdate::Midi(MidiUpdate::SaveAck(path_str)))
+                    .await;
+            }
+            Err(e) => {
+                warn!(path = %path.display(), error = %e, "Save failed");
+                self.emit_all(EngineUpdate::Midi(MidiUpdate::Error(format!(
+                    "Save failed: {e}"
+                ))))
+                .await;
+            }
+        }
+    }
+
+    async fn cmd_midi_monitor(&mut self, path: Option<PathBuf>) {
+        self.start_input(InputMode::Monitor, path).await;
+    }
+
+    async fn cmd_midi_listen(&mut self, path: Option<PathBuf>) {
+        self.start_input(InputMode::Listen, path).await;
+    }
+
+    async fn cmd_midi_ignore(&mut self) {
+        self.stop_input().await;
+    }
+
+    async fn cmd_midi_receive(
+        &mut self,
+        count: Option<usize>,
+        timeout: Option<std::time::Duration>,
+    ) {
+        let deadline = timeout.map(|d| std::time::Instant::now() + d);
+        self.start_input(
+            InputMode::Receive {
+                count,
+                timeout,
+                received: 0,
+                deadline,
+            },
+            None,
+        )
+        .await;
+    }
+
+    async fn cmd_midi_send(&mut self, bytes: Vec<u8>) {
+        self.send_raw_message(bytes).await;
+    }
+
+    async fn cmd_midi_port_get(&mut self) {
+        let raw_input = self.state.config.midi_input_port();
+        let raw_output = self.state.config.midi_port();
+        let input = raw_input.map(|s| resolve_display_name(&s, MidiPortDirection::Input));
+        let output = raw_output;
+        self.emit_all(EngineUpdate::Midi(MidiUpdate::PortAssignments {
+            input,
+            output,
+        }))
+        .await;
+    }
+
+    async fn cmd_midi_port_output(&mut self, selector: Option<String>) {
+        match selector {
+            None => self.cmd_midi_port_get().await,
+            Some(ref s) => {
+                let resolved = self.resolve_and_emit(s, MidiPortDirection::Output).await;
+                if resolved.is_none() {
+                    return;
+                }
+                self.select_midi_port(resolved).await;
+            }
+        }
+    }
+
+    async fn cmd_midi_port_input(&mut self, selector: Option<String>) {
+        match selector {
+            None => self.cmd_midi_port_get().await,
+            Some(name) => {
+                let display_name =
+                    match self.resolve_and_emit(&name, MidiPortDirection::Input).await {
+                        None => return,
+                        Some(n) => n,
+                    };
+                self.state.config.set_midi_input_port(Some(name.clone()));
+                if self.input_mode != InputMode::Off {
+                    let mode = self.input_mode.clone();
+                    self.start_input(mode, None).await;
+                }
+                self.emit_all(EngineUpdate::Midi(MidiUpdate::ActiveInputPort(Some(
+                    display_name,
+                ))))
+                .await;
+            }
+        }
+    }
+
+    async fn cmd_midi_devices(&mut self) {
+        self.enumerate_midi_devices().await;
+    }
+
+    // ── Audio handlers ────────────────────────────────────────────────────────
+
+    async fn cmd_audio_host(&mut self, name: Option<String>) {
+        self.select_audio_host(name).await;
+    }
+
+    async fn cmd_audio_device(&mut self, name: Option<String>) {
+        self.select_audio_device(name).await;
+    }
+
+    async fn cmd_audio_devices(&mut self) {
+        self.enumerate_audio_devices().await;
+    }
+
+    async fn cmd_audio_hosts(&mut self) {
+        self.enumerate_audio_hosts().await;
     }
 
     // ── MIDI input ────────────────────────────────────────────────────────────
