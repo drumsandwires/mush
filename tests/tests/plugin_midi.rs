@@ -35,10 +35,10 @@ fn make_plugin() -> Result<MidiPlugin, Box<dyn std::error::Error>> {
     rt_handle.spawn(async move { conductor.run().await });
 
     // Forget the runtime and keep-alives so they live for the test duration.
-    std::mem::forget((midi_queue, audio_tx, midi_tx));
+    std::mem::forget((midi_queue, audio_tx, midi_tx, keep_alive));
     std::mem::forget(rt);
 
-    Ok(MidiPlugin::new(client, ctx, rt_handle, keep_alive))
+    Ok(MidiPlugin::new(client, ctx, rt_handle))
 }
 
 fn repo_root() -> std::path::PathBuf {
@@ -161,7 +161,8 @@ fn test_nu_midi_port_set_invalid_does_not_clear_port() -> Result<(), Box<dyn std
 
 #[test]
 fn test_nu_midi_load_mid_ok() -> Result<(), Box<dyn std::error::Error>> {
-    plugin_test(make_plugin()?)?.eval("midi load fixtures/test.mid")?;
+    let path = repo_root().join("tests/fixtures/test.mid");
+    plugin_test(make_plugin()?)?.eval(&format!("midi load '{}'", path.display()))?;
     Ok(())
 }
 
@@ -169,7 +170,8 @@ fn test_nu_midi_load_mid_ok() -> Result<(), Box<dyn std::error::Error>> {
 
 #[test]
 fn test_nu_midi_load_mudl_ok() -> Result<(), Box<dyn std::error::Error>> {
-    plugin_test(make_plugin()?)?.eval("midi load fixtures/test.mudl")?;
+    let path = repo_root().join("tests/fixtures/test.mudl");
+    plugin_test(make_plugin()?)?.eval(&format!("midi load '{}'", path.display()))?;
     Ok(())
 }
 
@@ -177,8 +179,9 @@ fn test_nu_midi_load_mudl_ok() -> Result<(), Box<dyn std::error::Error>> {
 
 #[test]
 fn test_nu_midi_play_ok() -> Result<(), Box<dyn std::error::Error>> {
+    let path = repo_root().join("tests/fixtures/test.mid");
     let mut pt = plugin_test(make_plugin()?)?;
-    pt.eval("midi load fixtures/test.mid")?;
+    pt.eval(&format!("midi load '{}'", path.display()))?;
     pt.eval("midi play")?;
     pt.eval("midi stop")?;
     Ok(())
