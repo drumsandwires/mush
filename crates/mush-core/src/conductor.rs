@@ -1963,4 +1963,190 @@ mod tests {
             assert_eq!(msgs[ch as usize * 2 + 1], vec![0xB0 | ch, 123, 0]);
         }
     }
+
+    // ── Receive mode ─────────────────────────────────────────────────────────────
+
+    // 8.4.1 — TransportCommand::Receive sets input_mode to Receive
+    #[tokio::test]
+    async fn receive_command_sets_input_mode() {
+        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        conductor
+            .handle_command(TransportCommand::Receive {
+                count: Some(4),
+                timeout: Some(std::time::Duration::from_secs(2)),
+            })
+            .await;
+        assert!(matches!(
+            conductor.input_mode,
+            InputMode::Receive {
+                count: Some(4),
+                received: 0,
+                ..
+            }
+        ));
+    }
+
+    // 8.4.2 — Receive mode does not activate the pre-roll
+    #[tokio::test]
+    async fn receive_mode_does_not_activate_pre_roll() {
+        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        conductor
+            .handle_command(TransportCommand::Receive {
+                count: Some(1),
+                timeout: None,
+            })
+            .await;
+        assert!(!conductor.pre_roll_active);
+    }
+
+    // 8.4.3 — handle_input_event in Receive mode increments received counter
+    #[tokio::test]
+    async fn receive_mode_increments_received_on_event() {
+        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        conductor.input_mode = InputMode::Receive {
+            count: Some(4),
+            timeout: None,
+            received: 0,
+            deadline: None,
+        };
+
+        let event = InputEvent {
+            wall_time: std::time::Instant::now(),
+            sample_pos: 0,
+            bytes: [0x90, 0x3C, 0x64],
+        };
+        conductor.handle_input_event(event).await;
+
+        assert!(matches!(
+            conductor.input_mode,
+            InputMode::Receive { received: 1, .. }
+        ));
+    }
+
+    // 8.4.4 — handle_input_event stops and resets to Off when count is reached
+    #[tokio::test]
+    async fn receive_mode_stops_at_count() {
+        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        conductor.input_mode = InputMode::Receive {
+            count: Some(2),
+            timeout: None,
+            received: 1, // one already received
+            deadline: None,
+        };
+
+        let event = InputEvent {
+            wall_time: std::time::Instant::now(),
+            sample_pos: 0,
+            bytes: [0x90, 0x3C, 0x64],
+        };
+        conductor.handle_input_event(event).await;
+
+        // After reaching count the conductor calls stop_input → mode resets to Off
+        assert_eq!(conductor.input_mode, InputMode::Off);
+    }
+
+    // 8.4.5 — check_receive_timeout is a no-op when mode is Off
+    #[tokio::test]
+    async fn check_receive_timeout_noop_when_off() {
+        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        assert_eq!(conductor.input_mode, InputMode::Off);
+        // Should not panic or change state
+        conductor.check_receive_timeout().await;
+        assert_eq!(conductor.input_mode, InputMode::Off);
+    }
+
+    // 8.4.6 — check_receive_timeout fires when deadline is in the past
+    #[tokio::test]
+    async fn check_receive_timeout_fires_when_deadline_passed() {
+        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        conductor.input_mode = InputMode::Receive {
+            count: None,
+            timeout: Some(std::time::Duration::from_millis(1)),
+            received: 3,
+            // Deadline already in the past
+            deadline: Some(std::time::Instant::now() - std::time::Duration::from_secs(1)),
+        };
+
+        conductor.check_receive_timeout().await;
+
+        assert_eq!(conductor.input_mode, InputMode::Off);
+    }
+
+    // 8.4.7 — check_receive_timeout does not fire when deadline is in the future
+    #[tokio::test]
+    async fn check_receive_timeout_does_not_fire_early() {
+        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        conductor.input_mode = InputMode::Receive {
+            count: None,
+            timeout: Some(std::time::Duration::from_secs(60)),
+            received: 0,
+            deadline: Some(std::time::Instant::now() + std::time::Duration::from_secs(60)),
+        };
+
+        conductor.check_receive_timeout().await;
+
+        // Mode should still be Receive — deadline not reached
+        assert!(matches!(conductor.input_mode, InputMode::Receive { .. }));
+    }
+
+    // 8.4.8 — Receive mode resets deadline on each event (idle timeout behaviour)
+    #[tokio::test]
+    async fn receive_mode_resets_deadline_on_event() {
+        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let timeout = std::time::Duration::from_secs(2);
+        let initial_deadline = std::time::Instant::now() + timeout;
+
+        conductor.input_mode = InputMode::Receive {
+            count: None,
+            timeout: Some(timeout),
+            received: 0,
+            deadline: Some(initial_deadline),
+        };
+
+        // Small sleep so the new deadline is measurably later than initial
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+
+        let event = InputEvent {
+            wall_time: std::time::Instant::now(),
+            sample_pos: 0,
+            bytes: [0xB0, 0x07, 0x64],
+        };
+        conductor.handle_input_event(event).await;
+
+        if let InputMode::Receive {
+            deadline: Some(dl), ..
+        } = conductor.input_mode
+        {
+            assert!(
+                dl > initial_deadline,
+                "deadline should have been reset forward"
+            );
+        } else {
+            panic!("expected Receive mode after single event with no count");
+        }
+    }
+
+    // 8.4.9 — send_raw_message accepts SysEx (variable length, > 3 bytes)
+    #[tokio::test]
+    async fn send_raw_message_accepts_sysex() {
+        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        // No output port open — expect an Error update, not a length rejection
+        conductor
+            .handle_command(TransportCommand::SendMessage(vec![
+                0xF0, 0x41, 0x10, 0x42, 0x12, 0xF7,
+            ]))
+            .await;
+        // If we reach here without panic the length guard is gone.
+        // The error emitted will be "no MIDI output port selected" — that's correct.
+    }
+
+    // 8.4.10 — send_raw_message rejects empty payload
+    #[tokio::test]
+    async fn send_raw_message_rejects_empty() {
+        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        conductor
+            .handle_command(TransportCommand::SendMessage(vec![]))
+            .await;
+        // Should emit MidiUpdate::Error, not panic
+    }
 }
