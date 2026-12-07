@@ -1,7 +1,7 @@
 use crate::{
     audio::display::list_hosts_and_devices,
     midi::display::list_enumerated_devices,
-    update::{AudioUpdate, EngineUpdate, MidiUpdate},
+    transport::update::{AudioUpdate, EngineUpdate, MidiUpdate},
 };
 
 /// Convert an [`EngineUpdate`] into a display string.

@@ -1,3 +1,4 @@
+#![cfg(feature = "terminal")]
 //! Live view TUI for MIDI event display during monitor, playback, and recording.
 //!
 //! # Entry point
@@ -27,12 +28,12 @@ use crossterm::{
     terminal::{self, ClearType},
 };
 use futures::StreamExt;
-use std::io::{stdout, Write};
+use std::io::{Write, stdout};
 
 use crate::{
     transport::TransportCommand,
-    update::{EngineUpdate, MidiUpdate, TransportStatus},
-    zmq_client::ZmqClient,
+    transport::update::{EngineUpdate, MidiUpdate, TransportStatus},
+    ux::zmq_client::ZmqClient,
 };
 
 /// Which view is active in the live view TUI.
@@ -51,14 +52,14 @@ pub enum View {
 impl View {
     fn label(self) -> &'static str {
         match self {
-            View::Raw      => "Raw",
+            View::Raw => "Raw",
             View::Symbolic => "Symbolic",
         }
     }
 
     fn next(self) -> Self {
         match self {
-            View::Raw      => View::Symbolic,
+            View::Raw => View::Symbolic,
             View::Symbolic => View::Raw,
         }
     }
@@ -104,9 +105,9 @@ pub struct LiveViewConfig {
 struct DisplayEvent {
     /// Reconstructed status byte (e.g. 0x90 for NoteOn ch0).
     status: u8,
-    note:   u8,
-    vel:    u8,
-    dir:    EventDirection,
+    note: u8,
+    vel: u8,
+    dir: EventDirection,
 }
 
 /// RAII guard — enters alternate screen + raw mode on construction,
@@ -144,18 +145,15 @@ impl Drop for TerminalGuard {
 /// # Errors
 /// Returns `Err` only if the terminal cannot enter raw mode or the
 /// alternate screen — both are unrecoverable for the TUI.
-pub async fn run_live_view(
-    client: &mut ZmqClient,
-    config: LiveViewConfig,
-) -> std::io::Result<()> {
+pub async fn run_live_view(client: &mut ZmqClient, config: LiveViewConfig) -> std::io::Result<()> {
     let _guard = TerminalGuard::new()?;
 
     let mut view = config.initial_view;
     let mut events: Vec<DisplayEvent> = Vec::new();
     let mut transport = TransportStatus {
-        is_playing:   false,
+        is_playing: false,
         is_recording: false,
-        bpm:          120.0,
+        bpm: 120.0,
     };
     let mut key_stream = EventStream::new();
 
@@ -233,9 +231,9 @@ pub async fn run_live_view(
 /// Full redraws are acceptable at MIDI event rates (< 1000/s) — a
 /// diff-based renderer is not needed at MVP.
 fn render_screen(
-    events:    &[DisplayEvent],
-    view:      View,
-    config:    &LiveViewConfig,
+    events: &[DisplayEvent],
+    view: View,
+    config: &LiveViewConfig,
     transport: &TransportStatus,
 ) -> std::io::Result<()> {
     let mut out = stdout();
@@ -247,9 +245,9 @@ fn render_screen(
     // ── Header bar ────────────────────────────────────────────────────────
     let transport_str = if config.show_transport {
         let mode = match (transport.is_playing, transport.is_recording) {
-            (true,  true)  => "● recording",
-            (true,  false) => "▶ playing",
-            (false, _)     => "■ stopped",
+            (true, true) => "● recording",
+            (true, false) => "▶ playing",
+            (false, _) => "■ stopped",
         };
         format!("  │  {}  │  {:.1} BPM", mode, transport.bpm)
     } else {
@@ -303,17 +301,15 @@ fn render_screen(
 
     for (i, event) in events.iter().enumerate().skip(skip) {
         let (dir_glyph, dir_color) = match event.dir {
-            EventDirection::In   => ("←", Color::Cyan),
-            EventDirection::Out  => ("→", Color::Yellow),
+            EventDirection::In => ("←", Color::Cyan),
+            EventDirection::Out => ("→", Color::Yellow),
             EventDirection::Both => ("↔", Color::Green),
         };
 
         let row = render_event_row(i + 1, event, view, dir_glyph);
         queue!(
             out,
-            style::PrintStyledContent(
-                style::style(format!(" {}\r\n", row)).with(dir_color)
-            ),
+            style::PrintStyledContent(style::style(format!(" {}\r\n", row)).with(dir_color)),
         )?;
     }
 
@@ -321,27 +317,25 @@ fn render_screen(
     queue!(
         out,
         cursor::MoveTo(0, rows - 1),
-        style::PrintStyledContent(
-            format!(" {} events", events.len()).negative()
-        ),
+        style::PrintStyledContent(format!(" {} events", events.len()).negative()),
     )?;
 
     out.flush()
 }
 
 /// Format a single event row for the given view.
-fn render_event_row(
-    idx:       usize,
-    event:     &DisplayEvent,
-    view:      View,
-    dir_glyph: &str,
-) -> String {
+fn render_event_row(idx: usize, event: &DisplayEvent, view: View, dir_glyph: &str) -> String {
     match view {
         View::Raw => format!(
             "{:<4}  {:<3}  {:02X} {:02X} {:02X}  {:>3} {:>3} {:>3}",
-            idx, dir_glyph,
-            event.status, event.note, event.vel,
-            event.status, event.note, event.vel,
+            idx,
+            dir_glyph,
+            event.status,
+            event.note,
+            event.vel,
+            event.status,
+            event.note,
+            event.vel,
         ),
 
         View::Symbolic => {
@@ -350,30 +344,38 @@ fn render_event_row(
             // Decode status nibble to event type name.
             let kind = match event.status & 0xF0 {
                 0x80 => "NoteOff",
-                0x90 => if event.vel == 0 { "NoteOff" } else { "NoteOn" },
+                0x90 => {
+                    if event.vel == 0 {
+                        "NoteOff"
+                    } else {
+                        "NoteOn"
+                    }
+                }
                 0xA0 => "PolyAT",
                 0xB0 => "CC",
                 0xC0 => "ProgramChg",
                 0xD0 => "ChanAT",
                 0xE0 => "PitchBend",
-                _    => "Unknown",
+                _ => "Unknown",
             };
 
             // Note name from MIDI note number.
-            let note_names = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
-            let octave    = (event.note / 12) as i8 - 1;
+            let note_names = [
+                "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+            ];
+            let octave = (event.note / 12) as i8 - 1;
             let note_name = format!("{}{}", note_names[(event.note % 12) as usize], octave);
 
             // Velocity as approximate dynamic marking.
             let vel_name = match event.vel {
-                0        => "off",
-                1..=31   => "pp",
-                32..=47  => "p",
-                48..=63  => "mp",
-                64..=79  => "mf",
-                80..=95  => "f",
+                0 => "off",
+                1..=31 => "pp",
+                32..=47 => "p",
+                48..=63 => "mp",
+                64..=79 => "mf",
+                80..=95 => "f",
                 96..=111 => "ff",
-                _        => "fff",
+                _ => "fff",
             };
 
             format!(
@@ -383,3 +385,4 @@ fn render_event_row(
         }
     }
 }
+

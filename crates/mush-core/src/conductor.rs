@@ -9,22 +9,22 @@ use tokio::sync::mpsc;
 use tokio::time::{self, Duration};
 use tracing::{debug, info, warn};
 
-use crate::clock::{Clock, ClockArgs};
-use crate::diag::DiagEvent;
+use crate::audio::clock::{Clock, ClockArgs};
+use crate::audio::diag::DiagEvent;
+use crate::audio::timeline::TimelineEvent;
 use crate::midi::engine::DesktopMidiOutput;
 use crate::midi::enumerate::enumerate_devices;
 use crate::midi::enumerate::list_midi_ports;
 use crate::midi::input::{InputEvent, MidiInputHandle};
+use crate::midi::output::MidiOutput;
 use crate::midi::preroll::PreRoll;
-use crate::midi::timeline::{MidiPayload, load_midi};
+use crate::midi::serial::load::{MidiPayload, load_midi};
 use crate::midi::types::{MidiPortDirection, MidiPortInfo};
-use crate::midi_output::MidiOutput;
-use crate::subscription::{Subscription, subscription};
-use crate::timeline::TimelineEvent;
-use crate::transport::{MidiEvent, TransportCommand, TransportState};
-use crate::update::TransportStatus;
-use crate::update::{AudioUpdate, EngineUpdate, MidiUpdate};
-use crate::zmq_transport::ZmqTransport;
+use crate::transport::state::{MidiEvent, TransportCommand, TransportState};
+use crate::transport::update::TransportStatus;
+use crate::transport::update::{AudioUpdate, EngineUpdate, MidiUpdate};
+use crate::ux::subscription::{Subscription, subscription};
+use crate::ux::zmq_transport::ZmqTransport;
 
 /// Capacity of the audio and MIDI update channels.
 /// 64 updates is sufficient for a 100ms reporting interval at
@@ -304,7 +304,7 @@ impl Conductor {
     ///
     /// Returns a `SubscriptionHandle` the caller uses to receive
     /// `EngineUpdate`s. Must be called before `run()`.
-    pub fn subscribe(&mut self) -> crate::subscription::SubscriptionHandle {
+    pub fn subscribe(&mut self) -> crate::ux::subscription::SubscriptionHandle {
         let (sub, handle) = subscription(32);
         self.subs.push(sub);
         handle
@@ -527,7 +527,7 @@ impl Conductor {
         let result = match format {
             LoadFormat::Mid => load_midi(&path, sr, bpm).map_err(|e| e.to_string()),
             LoadFormat::Mudl => {
-                crate::midi::timeline::load_mudl(&path, sr, bpm).map_err(|e| e.to_string())
+                crate::midi::serial::load::load_mudl(&path, sr, bpm).map_err(|e| e.to_string())
             }
         };
 
@@ -568,7 +568,7 @@ impl Conductor {
         let sr = self.op.sample_rate;
         let tpb = self.op.ticks_per_beat;
 
-        match crate::midi::save::save_timeline(&timeline, &path, bpm, sr, tpb) {
+        match crate::midi::serial::save::save_timeline(&timeline, &path, bpm, sr, tpb) {
             Ok(()) => {
                 let path_str = path.display().to_string();
                 info!(path = %path_str, "timeline saved");

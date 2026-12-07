@@ -7,13 +7,13 @@ use std::sync::{
 };
 use std::thread;
 
-use crate::diag::DiagEvent;
+use crate::audio::diag::DiagEvent;
+use crate::audio::rt_priority;
 use crate::midi::display::list_enumerated_devices;
 use crate::midi::enumerate::enumerate_devices;
+use crate::midi::output::MidiOutput;
 use crate::midi::types::MidiPortInfo;
-use crate::midi_output::MidiOutput;
-use crate::rt_priority;
-use crate::update::MidiUpdate;
+use crate::transport::update::MidiUpdate;
 
 /// The result of evaluating a MIDI command.
 /// Deliberately decoupled from any REPL or plugin response type —

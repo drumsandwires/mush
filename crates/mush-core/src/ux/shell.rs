@@ -8,9 +8,9 @@ use reedline::{DefaultPrompt, DefaultPromptSegment, ExternalPrinter, Reedline, S
 use crate::{
     Response,
     conductor::Conductor,
-    sink::{EngineSink, ReedlineSink},
-    update::{EngineUpdate, MidiUpdate},
-    zmq_client::ZmqClient,
+    transport::update::{EngineUpdate, MidiUpdate},
+    ux::sink::{EngineSink, ReedlineSink},
+    ux::zmq_client::ZmqClient,
 };
 
 #[cfg(feature = "reedline-shell")]
@@ -78,7 +78,7 @@ pub async fn run<S: Shell + 'static>(
                     EngineUpdate::Transport(_) => continue,
                     _ => {}
                 }
-                if let Some(line) = crate::format::format_update(&update) {
+                if let Some(line) = crate::ux::format::format_update(&update) {
                     let mut out = stdout.lock();
                     writeln!(out, "{line}").ok();
                 }
