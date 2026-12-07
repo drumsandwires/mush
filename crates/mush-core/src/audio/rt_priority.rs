@@ -8,7 +8,8 @@ pub fn elevate_current_thread() {
     #[cfg(target_os = "macos")]
     macos::elevate();
 
-    // Windows and other platforms — no-op at MVP.
+    #[cfg(target_os = "windows")]
+    windows::elevate();
 }
 
 #[cfg(target_os = "linux")]
@@ -25,9 +26,33 @@ mod linux {
 mod macos {
     pub fn elevate() {
         unsafe {
-            libc::pthread_setschedprio(libc::pthread_self(), 47);
+            let param = libc::sched_param { sched_priority: 47 };
+            libc::pthread_setschedparam(
+                libc::pthread_self(),
+                libc::SCHED_RR,
+                &param,
+            );
         }
     }
 }
 
-// TODO(#39): RT elevate for Windows?
+#[cfg(target_os = "windows")]
+mod windows {
+    /// Elevates the current thread to time-critical priority via
+    /// `SetThreadPriority`. This is sufficient for MVP.
+    ///
+    /// # Better approach
+    /// Production DAWs use the Windows Multimedia Class Scheduler Service
+    /// (MMCSS) via `AvSetMmThreadCharacteristics("Pro Audio", ...)` in
+    /// `avrt.dll`. MMCSS gives the thread a dedicated CPU budget and
+    /// prevents it from being starved by other processes — `SetThreadPriority`
+    /// does not. See TODO(#39).
+    pub fn elevate() {
+        use windows_sys::Win32::System::Threading::{
+            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL,
+        };
+        unsafe {
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+        }
+    }
+}
