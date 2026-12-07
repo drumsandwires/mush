@@ -14,9 +14,9 @@ This document describes the architecture, crate structure, key abstractions, and
 
 | Diagram | Purpose |
 |---------|---------|
-| [`mush_crate_map.puml`](./docs/diagrams/mush_crate_map.puml) | Crate dependencies and roles |
-| [`mush_data_flow.puml`](./docs/diagrams/mush_data_flow.puml) | End-to-end data flow |
-| [`mush_architecture.puml`](./docs/diagrams/mush_architecture.puml) | Detailed single-binary architecture |
+| [`mush_crate_map.puml`](./diagrams/mush_crate_map.puml) | Crate dependencies and roles |
+| [`mush_data_flow.puml`](./diagrams/mush_data_flow.puml) | End-to-end data flow |
+| [`mush_architecture.puml`](./diagrams/mush_architecture.puml) | Detailed single-binary architecture |
 
 ---
 
