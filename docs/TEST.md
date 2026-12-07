@@ -9,12 +9,12 @@ procedure, and manual test procedures for `mush`.
 
 ### 1.1 Test Tiers
 
-| Tier | Label | Tool | Scope | Speed |
-|------|-------|------|-------|-------|
-| Unit | **U** | `cargo nextest` | Pure logic — no I/O, no device, no binary | Fast |
-| Integration | **I** | `assert_cmd` / `trycmd` | Shell binary stdin/stdout; no real device required | Medium |
-| Plugin | **P** | `nu_plugin_test_support` / `assert_cmd` wrapping `nu -c` | Nushell plugin commands | Medium |
-| Smoke | **S** | Manual | Requires real or virtual MIDI/audio device | Slow |
+| Tier        | Label | Tool                                                     | Scope                                              | Speed  |
+| ----------- | ----- | -------------------------------------------------------- | -------------------------------------------------- | ------ |
+| Unit        | **U** | `cargo nextest`                                          | Pure logic — no I/O, no device, no binary          | Fast   |
+| Integration | **I** | `assert_cmd` / `trycmd`                                  | Shell binary stdin/stdout; no real device required | Medium |
+| Plugin      | **P** | `nu_plugin_test_support` / `assert_cmd` wrapping `nu -c` | Nushell plugin commands                            | Medium |
+| Smoke       | **S** | Manual                                                   | Requires real or virtual MIDI/audio device         | Slow   |
 
 ### 1.2 Test Naming Convention
 
@@ -22,31 +22,32 @@ Automated tests follow this naming scheme:
 
     test_<shell>_<command>_<variant>_<scenario>
 
-| Segment | Values |
-|---------|--------|
-| `shell` | `mi` (mish) · `ma` (mash) · `mu` (mush) · `n_mi` (nu_plugin_midi) · `n_la` (nu_plugin_live_audio) |
-| `command` | `ports` · `port` · `load` · `play` · `stop` · `send` · `monitor` · `record` · `save` · `version` · `hosts` · `host` · `devices` · `device` |
-| `variant` | Command variant or subcommand — e.g. `get` · `set` · `mid` · `mudl` · omit if only one variant |
-| `scenario` | Expected outcome — e.g. `ok` · `err` · `empty` · `invalid` · `no_port` |
+| Segment    | Values                                                                                                                                     |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `shell`    | `mi` (mish) · `ma` (mash) · `mu` (mush) · `n_mi` (nu_plugin_midi) · `n_la` (nu_plugin_live_audio)                                          |
+| `command`  | `ports` · `port` · `load` · `play` · `stop` · `send` · `monitor` · `record` · `save` · `version` · `hosts` · `host` · `devices` · `device` |
+| `variant`  | Command variant or subcommand — e.g. `get` · `set` · `mid` · `mudl` · omit if only one variant                                             |
+| `scenario` | Expected outcome — e.g. `ok` · `err` · `empty` · `invalid` · `no_port`                                                                     |
 
 Examples:
+
 - `test_mi_port_set_ok` — mish, `port <name>`, valid name, expect success
 - `test_n_mi_load_mid_ok` — nu_plugin_midi, `midi load song.mid`, expect success
 - `test_mi_send_invalid_err` — mish, `send`, malformed message, expect error
 
 ### 1.3 Coverage Symbol Key
 
-| Symbol | Meaning |
-|--------|---------|
-| ✅ | Automated test exists and passes |
-| ❌ | Automated test exists and fails |
-| 🟢 | Manual test exists and passes |
-| 🔴 | Manual test exists and fails |
-| 🚧 | Test exists but blocked by open issue |
-| ⬜ | No test yet — gap in coverage for an implemented feature |
-| 💨 | Smoke only — no automated test possible |
-| 🔮 | Planned — feature not yet implemented; test deferred |
-| N/A | Command not applicable to this shell |
+| Symbol | Meaning                                                  |
+| ------ | -------------------------------------------------------- |
+| ✅      | Automated test exists and passes                         |
+| ❌      | Automated test exists and fails                          |
+| 🟢      | Manual test exists and passes                            |
+| 🔴     | Manual test exists and fails                             |
+| 🚧      | Test exists but blocked by open issue                    |
+| ⬜      | No test yet — gap in coverage for an implemented feature |
+| 💨     | Smoke only — no automated test possible                  |
+| 🔮     | Planned — feature not yet implemented; test deferred     |
+| N/A    | Command not applicable to this shell                     |
 
 ---
 
@@ -117,39 +118,41 @@ Smoke tests (`💨`) and deferred features (`🔮`) are set manually.
 ### Automated Tests
 
 <!-- COVERAGE-MATRIX:BEGIN -->
-| Command | Tier | mish | mash | mush | nu_midi | nu_audio | Blocker |
-|---------|------|------|------|------|---------|----------|---------|
-| `version` | I+P | ✅ | ✅ | ✅ | ⬜ | ⬜ | |
-| `ports` | I+P | ✅ | N/A | ✅ | ✅ | N/A | |
-| `port` get | I+P | ✅ | N/A | ✅ | ✅ | N/A | |
-| `port` set | I+P | ✅ | N/A | ✅ | ✅ | N/A | ~~#79~~ ~~#80~~ |
-| `load` .mid | I+P | ✅ | N/A | ✅ | ✅ | N/A | ~~#90~~ |
-| `load` .mudl | I+P | ✅ | N/A | ✅ | ✅ | N/A | ~~#90~~ |
-| `play` | I+S | ✅ | N/A | ✅ | ✅ | N/A | ~~#82~~ ~~#83~~ |
-| `stop` | I+P | ✅ | N/A | ✅ | ✅ | N/A | |
-| `pipeline play` | P | N/A | N/A | N/A | ✅ | N/A | |
-| `pipeline play` filtered | P | N/A | N/A | N/A | ✅ | N/A | |
-| `send` | U+I+P | ✅ | N/A | ✅ | ✅ | N/A | |
-| `monitor` | S | 🚧 | N/A | 🚧 | 🚧 | N/A | #116 #117 |
-| `record` | S | 💨 | N/A | 💨 | 💨 | N/A | |
-| `save` .mudl | I+P | ✅ | N/A | ✅ | ✅ | N/A | |
-| `save` .mid | I+P | ✅ | N/A | ✅ | ✅ | N/A | |
-| `audio hosts` | I+P | N/A | ✅ | ✅ | N/A | ✅ | |
-| `audio host` get | I+P | N/A | ✅ | ✅ | N/A | ✅ | |
-| `audio host` set | I+P | N/A | ✅ | ✅ | N/A | ✅ | |
-| `audio devices` | I+P | N/A | ✅ | ✅ | N/A | ✅ | |
-| `audio device` get | I+P | N/A | ✅ | ✅ | N/A | ✅ | |
-| `audio device` set | I+P | N/A | 🔮 | 🔮 | N/A | 🔮 | |
+
+| Command                  | Tier  | mish | mash | mush | nu_midi | nu_audio | Blocker           |
+| ------------------------ | ----- | ---- | ---- | ---- | ------- | -------- | ----------------- |
+| `version`                | I+P   | ✅    | ✅    | ✅    | ⬜       | ⬜        |                   |
+| `ports`                  | I+P   | ✅    | N/A  | ✅    | ✅       | N/A      |                   |
+| `port` get               | I+P   | ✅    | N/A  | ✅    | ✅       | N/A      |                   |
+| `port` set               | I+P   | ✅    | N/A  | ✅    | ✅       | N/A      | ~~#79~~ ~~#80~~   |
+| `load` .mid              | I+P   | ✅    | N/A  | ✅    | ✅       | N/A      | ~~#90~~           |
+| `load` .mudl             | I+P   | ✅    | N/A  | ✅    | ✅       | N/A      | ~~#90~~           |
+| `play`                   | I+S   | ✅    | N/A  | ✅    | ✅       | N/A      | ~~#82~~ ~~#83~~   |
+| `stop`                   | I+P   | ✅    | N/A  | ✅    | ✅       | N/A      |                   |
+| `pipeline play`          | P     | N/A  | N/A  | N/A  | ✅       | N/A      |                   |
+| `pipeline play` filtered | P     | N/A  | N/A  | N/A  | ✅       | N/A      |                   |
+| `send`                   | U+I+P | ✅    | N/A  | ✅    | ✅       | N/A      |                   |
+| `monitor`                | S     | 💨   | N/A  | 💨   | 💨      | N/A      | ~~#116~~ ~~#117~~ |
+| `record`                 | S     | 💨   | N/A  | 💨   | 💨      | N/A      |                   |
+| `save` .mudl             | I+P   | ✅    | N/A  | ✅    | ✅       | N/A      |                   |
+| `save` .mid              | I+P   | ✅    | N/A  | ✅    | ✅       | N/A      |                   |
+| `audio hosts`            | I+P   | N/A  | ✅    | ✅    | N/A     | ✅        |                   |
+| `audio host` get         | I+P   | N/A  | ✅    | ✅    | N/A     | ✅        |                   |
+| `audio host` set         | I+P   | N/A  | ✅    | ✅    | N/A     | ✅        |                   |
+| `audio devices`          | I+P   | N/A  | ✅    | ✅    | N/A     | ✅        |                   |
+| `audio device` get       | I+P   | N/A  | ✅    | ✅    | N/A     | ✅        |                   |
+| `audio device` set       | I+P   | N/A  | 🔮   | 🔮   | N/A     | 🔮       |                   |
+
 <!-- COVERAGE-MATRIX:END -->
 
 ### Manual Tests
 
 Tests that cannot currently be automated.
 
-| Command | Tier | mish | mash | mush | nu_midi | nu_audio | Blocker |
-|---------|------|------|------|------|---------|----------|---------|
-| `record` | S | 🟢| N/A | 🟢  | 🔴  | N/A | #119 |
-
+| Command   | Tier | mish | mash | mush | nu_midi | nu_audio | Blocker  |
+| --------- | ---- | ---- | ---- | ---- | ------- | -------- | -------- |
+| `record`  | S    | 🟢    | N/A  | 🟢    | 🟢       | N/A      | ~~#119~~ |
+| `monitor` | S    | 🟢    | N/A  | 🟢    | 🟢       | N/A      |          |
 
 ## 4. Matrix Generation
 
@@ -207,6 +210,7 @@ confirming the RT path is operating within capacity under typical conditions.
 **Applies to:** `mish`
 
 **Prerequisites:**
+
 - A MIDI output port available and selected (see Section 2.1)
 
 **Procedure:**
@@ -219,6 +223,7 @@ confirming the RT path is operating within capacity under typical conditions.
     mish> exit
 
 **Expected:**
+
 - No `warn!` lines containing `RT:` in log output
 - `▶ transport started` and `■ transport stopped` displayed
 - No interleaved log lines overwriting the prompt (known issue — #96)
@@ -248,6 +253,7 @@ appear when `RUST_LOG=debug` is set.
     grep "command" mish-debug.log
 
 **Expected:**
+
 - Lines containing `command{cmd="load"}`, `command{cmd="play"}`,
   `command{cmd="stop"}` present in log output
 
@@ -265,17 +271,19 @@ assert log contains expected span names.
 **Applies to:** `nu_plugin_midi`
 
 **Prerequisites:**
+
 - `nu_plugin_midi` registered in nushell (`mask plug-add midi`)
 
 **Procedure:**
 
     RUST_LOG=debug midi load tests/fixtures/test.mid 2>plugin-debug.log
     grep "command{cmd=\"load\"}" plugin-debug.log
-
+    
     RUST_LOG=debug midi play 2>>plugin-debug.log
     grep "command{cmd=\"play\"}" plugin-debug.log
 
 **Expected:**
+
 - `DEBUG command{cmd="load"}: nu_plugin_midi: load: run` present
 - `DEBUG command{cmd="play"}: nu_plugin_midi: play: run` present
 
@@ -296,6 +304,7 @@ normal load/play/stop conditions.
 **Applies to:** `mish`
 
 **Prerequisites:**
+
 - MIDI output port available (see Section 2.1)
 
 **Procedure:**
@@ -308,6 +317,7 @@ normal load/play/stop conditions.
     mish> exit
 
 **Expected:**
+
 - Zero lines matching `RT:` in log output at any log level
 
 **Automatable:** Yes — file logging + `assert_cmd` + assert log does not
@@ -326,6 +336,7 @@ cleanly without panic.
 **Applies to:** `mish`
 
 **Prerequisites:**
+
 - Physical or virtual MIDI port that can be disconnected at runtime
 
 **Procedure:**
@@ -339,6 +350,7 @@ cleanly without panic.
     mish> exit
 
 **Expected:**
+
 - `WARN RT: MIDI send error` appears in log
 - Shell does not panic or hang
 - `stop` command completes cleanly
@@ -365,6 +377,7 @@ faster than it is drained.
     mish> exit
 
 **Expected:**
+
 - One or more `WARN RT: midi_queue full — MIDI event dropped` lines in log
 
 **Notes:** If `MIDI_QUEUE_CAPACITY` is large enough to absorb `dense.mid`
@@ -386,15 +399,18 @@ lock is held during an audio callback.
 **Applies to:** `mish`
 
 **Prerequisites:**
+
 - Test injection point in the timeline write path (not yet implemented)
 
 **Procedure:**
+
 1. Add `std::thread::sleep(Duration::from_millis(50))` inside a timeline
    write lock in `conductor.rs`
 2. Rebuild
 3. Run load/play/stop cycle with `long.mid`
 
 **Expected:**
+
 - One or more `WARN RT: timeline lock missed — buffer period skipped`
   in log
 
@@ -420,6 +436,7 @@ above appears in log output.
     grep -E "^(DEBUG|INFO|TRACE)" out.log
 
 **Expected:**
+
 - No `DEBUG`, `INFO`, or `TRACE` lines in output
 
 **Automatable:** Yes — `assert_cmd` with stderr capture.
@@ -440,6 +457,7 @@ above appears in log output.
     grep "DEBUG" out.log
 
 **Expected:**
+
 - One or more `DEBUG` lines present
 
 **Automatable:** Yes — `assert_cmd` with env and stderr capture.
@@ -461,6 +479,7 @@ to `RUST_LOG=debug`.
     grep "DEBUG" out.log
 
 **Expected:**
+
 - One or more `DEBUG` lines present
 
 **Automatable:** Yes — `assert_cmd`.
@@ -484,6 +503,7 @@ specified file rather than stderr.
     cat mush.log
 
 **Expected:**
+
 - `mush.log` exists and contains tracing output
 - stderr is clean
 
@@ -505,6 +525,7 @@ Full console functionality is deferred (Stage 6).
     EOF
 
 **Expected:**
+
 - Process starts and exits cleanly
 - No `unrecognized argument` error
 
@@ -521,20 +542,20 @@ See mask task `tokio-console` and open investigation notes in `main.rs`.
 
 #### Automation Assessment (8.3.12e)
 
-| Test   | Automatable | Tool         | Fixture      | Blocker                          |
-|--------|-------------|--------------|--------------|----------------------------------|
-| ST-3-1 | Partially   | `assert_cmd` | `test.mid`   | Needs file logging (#102)        |
-| ST-3-2 | Yes         | `assert_cmd` | `test.mid`   | None                             |
-| ST-3-3 | Yes         | `assert_cmd` | `test.mid`   | nushell must be in PATH          |
-| ST-4-1 | Yes         | `assert_cmd` | `test.mid`   | Needs file logging (#102)        |
-| ST-4-2 | No          | —            | `long.mid`   | Hardware/OS dependency           |
-| ST-4-3 | Yes         | `assert_cmd` | `dense.mid`  | Reduced capacity build required  |
-| ST-4-4 | No          | —            | `long.mid`   | Needs test injection point       |
-| ST-5-1 | Yes         | `assert_cmd` | —            | None                             |
-| ST-5-2 | Yes         | `assert_cmd` | —            | None                             |
-| ST-5-3 | Yes         | `assert_cmd` | —            | None                             |
-| ST-5-4 | Yes         | `assert_cmd` | —            | #102                             |
-| ST-5-5 | Yes         | `assert_cmd` | —            | None                             |
+| Test   | Automatable | Tool         | Fixture     | Blocker                         |
+| ------ | ----------- | ------------ | ----------- | ------------------------------- |
+| ST-3-1 | Partially   | `assert_cmd` | `test.mid`  | Needs file logging (#102)       |
+| ST-3-2 | Yes         | `assert_cmd` | `test.mid`  | None                            |
+| ST-3-3 | Yes         | `assert_cmd` | `test.mid`  | nushell must be in PATH         |
+| ST-4-1 | Yes         | `assert_cmd` | `test.mid`  | Needs file logging (#102)       |
+| ST-4-2 | No          | —            | `long.mid`  | Hardware/OS dependency          |
+| ST-4-3 | Yes         | `assert_cmd` | `dense.mid` | Reduced capacity build required |
+| ST-4-4 | No          | —            | `long.mid`  | Needs test injection point      |
+| ST-5-1 | Yes         | `assert_cmd` | —           | None                            |
+| ST-5-2 | Yes         | `assert_cmd` | —           | None                            |
+| ST-5-3 | Yes         | `assert_cmd` | —           | None                            |
+| ST-5-4 | Yes         | `assert_cmd` | —           | #102                            |
+| ST-5-5 | Yes         | `assert_cmd` | —           | None                            |
 
 ---
 
@@ -566,12 +587,13 @@ a virtual device is required.
     mish --version
     mash --version
     mush --version
-
+    
     # Plugins
     nu -c "midi version"
     nu -c "audio version"
 
 **Expected:**
+
 - Version string printed, exit 0
 
 **Automatable:** Yes — covered by existing `trycmd` banner tests.
@@ -591,11 +613,12 @@ a virtual device is required.
     ports
     exit
     EOF
-
+    
     # Plugin
     nu -c "midi ports"
 
 **Expected:**
+
 - Structured list of available MIDI ports printed, exit 0
 - May be empty in environments without a virtual device; assert command
   succeeds and output is a valid list (including empty)
@@ -618,11 +641,12 @@ or empty list marker.
     port
     exit
     EOF
-
+    
     # Plugin
     nu -c "midi port"
 
 **Expected:**
+
 - Returns `(none selected)` or active port name, exit 0
 
 **Automatable:** Yes.
@@ -649,6 +673,7 @@ or empty list marker.
     EOF
 
 **Expected:**
+
 - Port set confirmed, subsequent `port` returns the set name
 
 **Error path:**
@@ -660,6 +685,7 @@ or empty list marker.
     EOF
 
 **Expected:**
+
 - Error message printed on invalid name
 - Subsequent `port` returns previous value, not cleared (#79)
 
@@ -682,11 +708,12 @@ or empty list marker.
     load tests/fixtures/test.mid
     exit
     EOF
-
+    
     # Plugin
     nu -c "midi load tests/fixtures/test.mid"
 
 **Expected:**
+
 - File loads cleanly, summary printed (#81), exit 0
 - Clock position reset to 0 (#82)
 
@@ -709,11 +736,12 @@ or empty list marker.
     load tests/fixtures/test.mudl
     exit
     EOF
-
+    
     # Plugin
     nu -c "midi load tests/fixtures/test.mudl"
 
 **Expected:**
+
 - MUDL file loads cleanly, summary printed, exit 0
 - Clock position reset to 0 (#82)
 
@@ -741,10 +769,13 @@ or empty list marker.
     EOF
 
 **Expected:**
+
 - Audible C major scale on connected synth
 
 - `▶ transport started` displayed on play
+
 - `■ transport stopped` displayed on stop
+
 - Exit 0
 
 **Automatable:** Partially — `assert_cmd` can assert exit 0 and output
@@ -765,7 +796,7 @@ markers; audible verification is manual.
     stop
     exit
     EOF
-
+    
     # Stop after play
     mish <<EOF
     load tests/fixtures/test.mid
@@ -775,6 +806,7 @@ markers; audible verification is manual.
     EOF
 
 **Expected:**
+
 - Both cases exit 0
 - No panic or hang
 
@@ -793,6 +825,7 @@ markers; audible verification is manual.
     nu -c "open tests/fixtures/test.mudl | midi play"
 
 **Expected:**
+
 - Playback begins, exit 0
 
 **Automatable:** Yes — `assert_cmd` wrapping `nu -c`.
@@ -810,6 +843,7 @@ markers; audible verification is manual.
     nu -c "open tests/fixtures/test.mudl | where note > 60 | midi play"
 
 **Expected:**
+
 - Only notes above 60 play, exit 0
 
 **Automatable:** Yes — `assert_cmd` wrapping `nu -c`.
@@ -831,16 +865,16 @@ markers; audible verification is manual.
     send note-on 1 60 100
     exit
     EOF
-
+    
     # Numeric format
     mish <<EOF
     send 0x90 0x3C 0x64
     exit
     EOF
-
+    
     # Plugin
     nu -c "midi send note-on 1 60 100"
-
+    
     # Invalid input — expect error, not panic
     mish <<EOF
     send garbage
@@ -848,6 +882,7 @@ markers; audible verification is manual.
     EOF
 
 **Expected:**
+
 - Valid messages: delivered to port, exit 0
 - Invalid message: error printed, non-zero exit, no panic
 
@@ -877,6 +912,7 @@ delivery and error path.
     EOF
 
 **Expected:**
+
 - Stays open, streams incoming events
 - Pre-roll autosaved on exit
 - No previously sent events replayed
@@ -901,6 +937,7 @@ delivery and error path.
     EOF
 
 **Expected:**
+
 - Events captured during recording window
 - Bounded recording stops cleanly on `stop`
 - No panic or hang
@@ -922,14 +959,15 @@ delivery and error path.
     save /tmp/out.mudl
     exit
     EOF
-
+    
     # Verify file exists and is non-empty
     ls -lh /tmp/out.mudl
-
+    
     # Plugin
     nu -c "midi load tests/fixtures/test.mid; midi save /tmp/out.mudl"
 
 **Expected:**
+
 - File written, exit 0
 - Round-trip: `load /tmp/out.mudl` produces equivalent timeline
 
@@ -951,11 +989,12 @@ load assertion.
     save /tmp/out.mid
     exit
     EOF
-
+    
     # Verify file exists and is non-empty
     ls -lh /tmp/out.mid
 
 **Expected:**
+
 - Valid SMF file written, exit 0
 - File readable by external MIDI tools
 
@@ -975,10 +1014,11 @@ load assertion.
     hosts
     exit
     EOF
-
+    
     nu -c "audio hosts"
 
 **Expected:**
+
 - Non-empty list of audio hosts, exit 0
 - At least one host present on any supported platform
 
@@ -998,10 +1038,11 @@ load assertion.
     host
     exit
     EOF
-
+    
     nu -c "audio host"
 
 **Expected:**
+
 - Returns default host name, exit 0
 
 **Automatable:** Yes.
@@ -1023,6 +1064,7 @@ load assertion.
     EOF
 
 **Expected:**
+
 - Host set confirmed, subsequent `host` returns set name, exit 0
 
 **Automatable:** Yes.
@@ -1041,10 +1083,11 @@ load assertion.
     devices
     exit
     EOF
-
+    
     nu -c "audio devices"
 
 **Expected:**
+
 - Non-empty list of audio devices, exit 0
 - Covered by existing `assert_cmd` proof-of-concept
 
@@ -1064,10 +1107,11 @@ load assertion.
     device
     exit
     EOF
-
+    
     nu -c "audio device"
 
 **Expected:**
+
 - Returns default device name, exit 0
 
 **Automatable:** Yes.
@@ -1086,26 +1130,26 @@ load assertion.
 
 #### Automation Assessment (9.0)
 
-| Test    | Automatable | Tool                  | Fixture       | Blocker                     |
-|---------|-------------|-----------------------|---------------|-----------------------------|
-| SP-9-1  | Yes         | `trycmd`              | —             | None (existing)             |
-| SP-9-2  | Yes         | `assert_cmd`          | —             | None                        |
-| SP-9-3  | Yes         | `assert_cmd`          | —             | None                        |
-| SP-9-4  | Yes         | `assert_cmd`          | —             | #79 #80                     |
-| SP-9-5  | Yes         | `assert_cmd`          | `test.mid`    | #90|
-| SP-9-6  | Yes         | `assert_cmd`          | `test.mudl`   | #90                         |
-| SP-9-7  | Partially   | `assert_cmd`          | `test.mid`    | #82 #83                     |
-| SP-9-8  | Yes         | `assert_cmd`          | `test.mid`    | None                        |
-| SP-9-9  | Yes         | `assert_cmd` / `nu`   | `test.mudl`   | None                        |
-| SP-9-10 | Yes         | `assert_cmd` / `nu`   | `test.mudl`   | None                        |
-| SP-9-11 | Yes         | `assert_cmd` + unit   | —             | None                        |
-| SP-9-12 | No          | —                     | —             | #86 #87                     |
-| SP-9-13 | No          | —                     | —             | Live input required         |
-| SP-9-14 | Yes         | `assert_cmd`          | `test.mid`    | None                        |
-| SP-9-15 | Yes         | `assert_cmd`          | `test.mid`    | None                        |
-| SP-9-16 | Yes         | `assert_cmd`          | —             | None                        |
-| SP-9-17 | Yes         | `assert_cmd`          | —             | None                        |
-| SP-9-18 | Yes         | `assert_cmd`          | —             | None                        |
-| SP-9-19 | Yes         | `assert_cmd`          | —             | None (PoC exists)           |
-| SP-9-20 | Yes         | `assert_cmd`          | —             | None                        |
-| SP-9-21 | Yes         | `assert_cmd`          | —             | 🔮 Not yet implemented      |
+| Test    | Automatable | Tool                | Fixture     | Blocker                |
+| ------- | ----------- | ------------------- | ----------- | ---------------------- |
+| SP-9-1  | Yes         | `trycmd`            | —           | None (existing)        |
+| SP-9-2  | Yes         | `assert_cmd`        | —           | None                   |
+| SP-9-3  | Yes         | `assert_cmd`        | —           | None                   |
+| SP-9-4  | Yes         | `assert_cmd`        | —           | #79 #80                |
+| SP-9-5  | Yes         | `assert_cmd`        | `test.mid`  | #90                    |
+| SP-9-6  | Yes         | `assert_cmd`        | `test.mudl` | #90                    |
+| SP-9-7  | Partially   | `assert_cmd`        | `test.mid`  | #82 #83                |
+| SP-9-8  | Yes         | `assert_cmd`        | `test.mid`  | None                   |
+| SP-9-9  | Yes         | `assert_cmd` / `nu` | `test.mudl` | None                   |
+| SP-9-10 | Yes         | `assert_cmd` / `nu` | `test.mudl` | None                   |
+| SP-9-11 | Yes         | `assert_cmd` + unit | —           | None                   |
+| SP-9-12 | No          | —                   | —           | #86 #87                |
+| SP-9-13 | No          | —                   | —           | Live input required    |
+| SP-9-14 | Yes         | `assert_cmd`        | `test.mid`  | None                   |
+| SP-9-15 | Yes         | `assert_cmd`        | `test.mid`  | None                   |
+| SP-9-16 | Yes         | `assert_cmd`        | —           | None                   |
+| SP-9-17 | Yes         | `assert_cmd`        | —           | None                   |
+| SP-9-18 | Yes         | `assert_cmd`        | —           | None                   |
+| SP-9-19 | Yes         | `assert_cmd`        | —           | None (PoC exists)      |
+| SP-9-20 | Yes         | `assert_cmd`        | —           | None                   |
+| SP-9-21 | Yes         | `assert_cmd`        | —           | 🔮 Not yet implemented |

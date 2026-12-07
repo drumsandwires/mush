@@ -1,10 +1,10 @@
 use clap::{Parser, Subcommand};
 use mush_core::Response;
+use mush_core::midi::classify::message_type;
 use mush_core::transport::TransportCommand;
 use mush_core::update::{EngineUpdate, MidiUpdate};
 use mush_core::zmq_client::ZmqClient;
 use mush_tracing::tracing;
-
 use std::path::PathBuf;
 
 use crate::version;
@@ -68,9 +68,31 @@ enum MishCommand {
 
     /// Send a raw MIDI message
     Send {
-        /// Message in symbolic or numeric form, e.g. "NoteOn C4 mf" or "0x90 0x3C 0x64"
         #[arg(required = true, num_args = 1..)]
         args: Vec<String>,
+
+        /// Send then immediately start receiving (for SysEx request/response)
+        #[arg(short = 'r', long)]
+        receive: bool,
+
+        /// Stop after this many complete messages (implies --receive)
+        #[arg(short = 'n', long)]
+        count: Option<usize>,
+
+        /// Stop after this duration of inactivity (implies --receive)
+        #[arg(short = 't', long, value_parser = parse_duration)]
+        timeout: Option<std::time::Duration>,
+    },
+
+    /// Capture incoming MIDI messages (SysEx, device queries, diagnostics)
+    Receive {
+        /// Stop after this many complete messages
+        #[arg(short = 'n', long)]
+        count: Option<usize>,
+
+        /// Stop after this duration of inactivity (e.g. 2s, 500ms)
+        #[arg(short = 't', long, value_parser = parse_duration)]
+        timeout: Option<std::time::Duration>,
     },
 }
 
@@ -86,6 +108,34 @@ enum PortDirection {
         /// Port selector — name, integer index, or substring; omit to clear
         selector: Option<String>,
     },
+}
+
+/// Parse a human-readable duration string into `std::time::Duration`.
+///
+/// Accepts: `500ms`, `2s`, `2sec`, `1m`. Case-insensitive.
+/// Used by clap's `value_parser` for `--timeout`.
+fn parse_duration(s: &str) -> Result<std::time::Duration, String> {
+    let s = s.trim().to_lowercase();
+    if let Some(ms) = s.strip_suffix("ms") {
+        ms.trim()
+            .parse::<u64>()
+            .map(std::time::Duration::from_millis)
+            .map_err(|_| format!("invalid duration: '{s}'"))
+    } else if let Some(secs) = s.strip_suffix("sec").or_else(|| s.strip_suffix('s')) {
+        secs.trim()
+            .parse::<u64>()
+            .map(std::time::Duration::from_secs)
+            .map_err(|_| format!("invalid duration: '{s}'"))
+    } else if let Some(mins) = s.strip_suffix('m') {
+        mins.trim()
+            .parse::<u64>()
+            .map(|m| std::time::Duration::from_secs(m * 60))
+            .map_err(|_| format!("invalid duration: '{s}'"))
+    } else {
+        Err(format!(
+            "unknown duration format '{s}': use ms, s, sec, or m"
+        ))
+    }
 }
 
 pub async fn evaluate(client: &mut ZmqClient, input: &str) -> Response {
@@ -177,11 +227,25 @@ async fn dispatch(client: &mut ZmqClient, command: MishCommand) -> Response {
 
         MishCommand::Monitor { path } => handle_monitor(client, path).await,
 
-        MishCommand::Send { args } => {
+        MishCommand::Receive { count, timeout } => handle_receive(client, count, timeout).await,
+
+        MishCommand::Send {
+            args,
+            receive,
+            count,
+            timeout,
+        } => {
             let joined = args.join(" ");
             match mush_midi_codec::parse(&joined) {
-                Ok(bytes) => send(client, TransportCommand::SendMessage(bytes)).await,
                 Err(e) => Response::Output(format!("error: {e}")),
+                Ok(bytes) => {
+                    let resp = send(client, TransportCommand::SendMessage(bytes)).await;
+                    if receive || count.is_some() || timeout.is_some() {
+                        handle_receive(client, count, timeout).await
+                    } else {
+                        resp
+                    }
+                }
             }
         }
     }
@@ -269,4 +333,81 @@ async fn handle_live_view(
     }
 
     Response::Empty
+}
+
+/// Capture incoming MIDI messages and print them as a table.
+///
+/// Sends `TransportCommand::Receive` to the conductor, then drains
+/// the ZMQ subscription until `MidiUpdate::ReceiveComplete` or
+/// cancellation. Formats each message as a row in a plain text table.
+async fn handle_receive(
+    client: &mut ZmqClient,
+    count: Option<usize>,
+    timeout: Option<std::time::Duration>,
+) -> Response {
+    if let Err(e) = client
+        .send_command(&TransportCommand::Receive { count, timeout })
+        .await
+    {
+        return Response::Output(format!("error: {e}"));
+    }
+
+    let mut rows: Vec<String> = Vec::new();
+
+    loop {
+        match tokio::time::timeout(std::time::Duration::from_secs(30), client.recv_update()).await {
+            Err(_) => {
+                // Overall wall-clock safety net — not the idle timeout.
+                break;
+            }
+            Ok(None) => {
+                return Response::Output("error: conductor closed connection".into());
+            }
+            Ok(Some(EngineUpdate::Midi(MidiUpdate::MessageReceived { data, timestamp }))) => {
+                let hex: Vec<String> = data.iter().map(|b| format!("{b:#04X}")).collect();
+                let type_str = message_type(&data);
+                rows.push(format!(
+                    "{:>10} µs  {:20}  {}",
+                    timestamp,
+                    type_str,
+                    hex.join(" ")
+                ));
+            }
+            Ok(Some(EngineUpdate::Midi(MidiUpdate::ReceiveComplete(n)))) => {
+                if rows.is_empty() {
+                    return Response::Output(format!("receive complete — 0 messages captured"));
+                }
+                let header = format!("{:>10}      {:20}  {}", "timestamp", "type", "data");
+                let sep = "-".repeat(header.len());
+                let mut out = vec![header, sep];
+                out.extend(rows);
+                out.push(format!(
+                    "── {} message{} ──",
+                    n,
+                    if n == 1 { "" } else { "s" }
+                ));
+                return Response::Output(out.join("\n"));
+            }
+            Ok(Some(EngineUpdate::Midi(MidiUpdate::Error(e)))) => {
+                return Response::Output(format!("✗ {e}"));
+            }
+            Ok(Some(_)) => continue,
+        }
+    }
+
+    if rows.is_empty() {
+        Response::Output("receive timed out — 0 messages captured".into())
+    } else {
+        let n = rows.len();
+        let header = format!("{:>10}      {:20}  {}", "timestamp", "type", "data");
+        let sep = "-".repeat(header.len());
+        let mut out = vec![header, sep];
+        out.extend(rows);
+        out.push(format!(
+            "── {} message{} (timed out) ──",
+            n,
+            if n == 1 { "" } else { "s" }
+        ));
+        Response::Output(out.join("\n"))
+    }
 }

@@ -74,6 +74,14 @@ pub fn format_update(update: &EngineUpdate) -> Option<String> {
             Some("recording stopped — 0 events captured".into())
         }
         EngineUpdate::Midi(MidiUpdate::Error(e)) => Some(format!("✗ MIDI error: {e}")),
+        EngineUpdate::Midi(MidiUpdate::MessageReceived { data, .. }) => {
+            let hex: Vec<String> = data.iter().map(|b| format!("{b:#04X}")).collect();
+            Some(format!("← {}", hex.join(" ")))
+        }
+        EngineUpdate::Midi(MidiUpdate::ReceiveComplete(n)) => Some(format!(
+            "✓ receive complete — {n} message{}",
+            if *n == 1 { "" } else { "s" }
+        )),
         EngineUpdate::Transport(_) => None,
     }
 }

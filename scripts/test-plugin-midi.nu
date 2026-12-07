@@ -43,3 +43,47 @@ print "=== midi monitor (Ctrl-C to stop) ==="
 midi monitor | each { |event|
     print $"ch:($event.channel) note:($event.note) vel:($event.vel)"
 }
+
+# ==============================================================================
+
+# Basic receive — wait up to 2 seconds for any MIDI input
+midi receive --timeout 2sec
+
+# Capture exactly 4 messages then stop
+midi receive --count 4
+
+# Capture with idle timeout — stops 500ms after last message
+midi receive --count 16 --timeout 500ms
+
+# Pipeline into Nu table operations
+midi receive --count 8 | where type == "NoteOn"
+midi receive --count 8 | select type channel note
+midi receive --count 8 | group-by type
+
+# SysEx identity request → capture response
+# F0 7E 7F 06 01 F7 = Universal Device Identity Request
+midi send F0 7E 7F 06 01 F7 --receive | midi receive --timeout 2sec
+
+# Capture and save to file for later inspection
+midi receive --count 32 | to json | save midi-dump.json
+
+# Watch for a specific note
+midi receive --count 64 | where { |r| $r.type == "NoteOn" and $r.channel == 0 }
+
+# Count events by type
+midi receive --timeout 5sec | group-by type | transpose key count | sort-by count -r
+
+# ==============================================================================
+
+# Smoke test — receive returns a table with expected columns
+let result = midi receive --timeout 500ms
+$result | columns | assert equal ["type", "channel", "data", "decoded", "timestamp"]
+
+# NoteOn channel field is an int, not null
+let notes = midi receive --count 1 --timeout 2sec
+if ($notes | length) > 0 {
+    let row = $notes | first
+    assert ($row.type == "NoteOn" or $row.type == "NoteOff")
+    assert ($row.channel | describe) == "int"
+    assert ($row.data | describe) == "list<int>"
+}
