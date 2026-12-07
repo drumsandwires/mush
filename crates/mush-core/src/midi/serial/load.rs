@@ -1,5 +1,5 @@
+use crate::audio::timeline::TimelineEvent;
 use crate::midi::types::MidiLoadError;
-use crate::timeline::TimelineEvent;
 use midly::{MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
 use mush_midi_codec::constants::{
     DEFAULT_US_PER_BEAT, MICROS_PER_MINUTE, PITCH_BEND_CENTER, STATUS_CONTROL_CHANGE,
@@ -224,7 +224,7 @@ fn midi_message_to_payload(channel: u8, message: MidiMessage) -> Option<MidiPayl
 mod tests {
     use super::*;
 
-    const TEST_MID: &[u8] = include_bytes!("../../../../tests/fixtures/test.mid");
+    const TEST_MID: &[u8] = include_bytes!("../../../../../tests/fixtures/test.mid");
 
     #[test]
     fn timeline_is_non_empty() {

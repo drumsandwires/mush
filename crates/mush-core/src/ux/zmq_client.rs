@@ -1,7 +1,7 @@
+use crate::transport::TransportCommand;
+use crate::transport::update::EngineUpdate;
 use futures::{SinkExt, StreamExt};
 use tmq::{Context, dealer, subscribe};
-use crate::transport::TransportCommand;
-use crate::update::EngineUpdate;
 
 /// Client-side ZMQ transport.
 ///
@@ -9,14 +9,14 @@ use crate::update::EngineUpdate;
 /// `ZmqClient::connect()` before sending commands or receiving
 /// updates.
 pub struct ZmqClient {
-    dealer:    tmq::dealer::Dealer,
+    dealer: tmq::dealer::Dealer,
     subscribe: tmq::subscribe::Subscribe,
 }
 
 impl ZmqClient {
     /// Connect both sockets to the `EngineMonitor`.
     pub fn connect(ctx: &Context, cmd_addr: &str, pub_addr: &str) -> Result<Self, tmq::TmqError> {
-        let dealer    = dealer(ctx).connect(cmd_addr)?;
+        let dealer = dealer(ctx).connect(cmd_addr)?;
         let subscribe = subscribe(ctx).connect(pub_addr)?.subscribe(b"")?;
         Ok(Self { dealer, subscribe })
     }
@@ -24,7 +24,10 @@ impl ZmqClient {
     /// Send a `TransportCommand` to the `EngineMonitor`.
     pub async fn send_command(&mut self, cmd: &TransportCommand) -> Result<(), String> {
         let payload = rmp_serde::to_vec(cmd).map_err(|e| e.to_string())?;
-        self.dealer.send(vec![vec![], payload]).await.map_err(|e| e.to_string())
+        self.dealer
+            .send(vec![vec![], payload])
+            .await
+            .map_err(|e| e.to_string())
     }
 
     /// Receive the next `EngineUpdate` from the `EngineMonitor`.
@@ -33,8 +36,8 @@ impl ZmqClient {
     /// Returns `None` if the socket is closed or the message cannot
     /// be deserialised.
     pub async fn recv_update(&mut self) -> Option<EngineUpdate> {
-        let msg    = self.subscribe.next().await?;
-        let msg    = msg.ok()?;
+        let msg = self.subscribe.next().await?;
+        let msg = msg.ok()?;
         let frames: Vec<_> = msg.into_iter().collect();
         let payload = frames.get(1)?;
         rmp_serde::from_slice(payload).ok()
@@ -83,8 +86,8 @@ impl ZmqSubscriber {
     /// Suspends until a message arrives or the socket is closed.
     /// Returns `None` if the socket is closed or deserialisation fails.
     pub async fn recv_update(&mut self) -> Option<EngineUpdate> {
-        let msg    = self.subscribe.next().await?;
-        let msg    = msg.ok()?;
+        let msg = self.subscribe.next().await?;
+        let msg = msg.ok()?;
         let frames: Vec<_> = msg.into_iter().collect();
         let payload = frames.get(1)?;
         rmp_serde::from_slice(payload).ok()
@@ -117,3 +120,4 @@ impl ZmqSubscriber {
         }
     }
 }
+

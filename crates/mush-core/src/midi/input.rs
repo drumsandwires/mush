@@ -17,7 +17,7 @@ use midir::MidiInput;
 use tokio::sync::mpsc;
 use tracing::warn;
 
-use crate::update::MidiUpdate;
+use crate::transport::update::MidiUpdate;
 
 /// A single MIDI event as received from the OS input callback.
 ///

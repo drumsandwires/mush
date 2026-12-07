@@ -1,4 +1,4 @@
-use crate::midi_output::MidiOutput;
+use crate::midi::output::MidiOutput;
 use std::sync::{Arc, Mutex};
 
 /// A mock MIDI output that records all messages sent to it.

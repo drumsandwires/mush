@@ -4,7 +4,7 @@ use tmq::router::Router;
 use tmq::{Context, publish, router};
 
 use crate::transport::TransportCommand;
-use crate::update::EngineUpdate;
+use crate::transport::update::EngineUpdate;
 
 /// Server-side ZMQ transport.
 ///

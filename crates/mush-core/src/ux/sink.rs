@@ -6,7 +6,7 @@
 // EngineSink trait (this file)   — engine → display
 //                                  "what should be shown to the user?"
 #[allow(unused_imports)]
-use crate::update::{EngineUpdate, MidiUpdate};
+use crate::transport::update::{EngineUpdate, MidiUpdate};
 
 /// Receives EngineUpdates from the EngineMonitor and presents
 /// them to the user.
@@ -84,7 +84,7 @@ impl EngineSink for ReedlineSink {
             _ => {}
         }
 
-        if let Some(line) = crate::format::format_update(&update) {
+        if let Some(line) = crate::ux::format::format_update(&update) {
             if let Err(e) = self.sender.try_send(line) {
                 tracing::warn!(sink = self.name, error = %e, "dropped update");
             }

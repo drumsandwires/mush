@@ -24,8 +24,8 @@ use midly::{
 };
 use tracing::debug;
 
-use crate::midi::timeline::MidiPayload;
-use crate::timeline::TimelineEvent;
+use crate::audio::timeline::TimelineEvent;
+use crate::midi::serial::load::MidiPayload;
 
 /// Save the timeline to `path`.
 ///
@@ -245,10 +245,11 @@ fn samples_to_ticks(samples: u64, us_per_beat: u64, sample_rate: u32, ticks_per_
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::midi::timeline::load_midi_bytes;
+    use crate::midi::serial::load::MidiPayload;
+    use crate::midi::serial::load::load_midi_bytes;
     use std::path::PathBuf;
 
-    const TEST_MID: &[u8] = include_bytes!("../../../../tests/fixtures/test.mid");
+    const TEST_MID: &[u8] = include_bytes!("../../../../../tests/fixtures/test.mid");
     const SAMPLE_RATE: u32 = 44_100;
     const INITIAL_BPM: f64 = 120.0;
 

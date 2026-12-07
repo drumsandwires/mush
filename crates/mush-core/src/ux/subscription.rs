@@ -16,7 +16,7 @@
 
 use tokio::sync::mpsc;
 
-use crate::update::EngineUpdate;
+use crate::transport::update::EngineUpdate;
 
 /// Conductor-side half of a subscription pair.
 ///
