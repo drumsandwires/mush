@@ -26,7 +26,8 @@ mod linux {
 mod macos {
     pub fn elevate() {
         unsafe {
-            let param = libc::sched_param { sched_priority: 47 };
+            let mut param: libc::sched_param = std::mem::zeroed();
+            param.sched_priority = 47;
             libc::pthread_setschedparam(
                 libc::pthread_self(),
                 libc::SCHED_RR,
