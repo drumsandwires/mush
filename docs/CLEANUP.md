@@ -21,39 +21,49 @@ not call each other directly. All coordination is through channels.
 
 ## Engine Topology
 
-```
-                        ┌─────────────┐
-  Shell / Plugin ──────▶│  Conductor  │
-                        │  (router)   │
-                        └──────┬──────┘
-                               │ Command
-               ┌───────────────┼───────────────┐
-               ▼               ▼               ▼
-        ┌─────────────┐ ┌─────────────┐ ┌─────────────┐
-        │ MIDI Engine │ │Audio Engine │ │ File Engine │
-        │             │ │             │ │             │
-        └──────┬──────┘ └──────┬──────┘ └──────┬──────┘
-               │               │               │
-               └───────────────┼───────────────┘
-                               │ EngineUpdate
-                        ┌──────▼──────┐
-                        │  Ux Engine  │
-                        │ (sink/view) │
-                        └─────────────┘
+```┌─────────────────┐
+  Shell / Plugin ──────▶│    Conductor    │
+                        │    (router)     │
+                        └────────┬────────┘
+                                 │ Command
+          ┌──────────────────────┼─────────────────────┐
+          ▼                      ▼                      ▼
+   ┌─────────────────┐    ┌─────────────┐       ┌─────────────┐
+   │Transport Engine │    │ File Engine │       │  Ux Engine  │
+   │  - clock        │    │  - .mid     │       │  (sink/view)│
+   │  - cpal callback│    │  - .mudl    │       └──────▲──────┘
+   │  - RT priority  │    └─────────────┘              │
+   │  - tick bus     │                                 │ EngineUpdate
+   └────────┬────────┘                                 │
+            │ tick                                     │
+     ┌──────┴──────┐                                   │
+     ▼             ▼                                   │
+┌─────────┐  ┌───────────┐                            │
+│  MIDI   │  │   Audio   │────────────────────────────┘
+│ Engine  │  │  Engine   │
+└─────────┘  └───────────┘
 ```
 
 ---
 
 ## Engines
 
+### Transport Engine
+Owns the clock, the cpal callback, RT priority elevation, sample position
+counter, BPM, and the tick bus. No other engine owns time. `Play`, `Stop`,
+`Seek`, and `SetBpm` are handled here.
+
+This is the single RT boundary in the system. All RT rules apply to the
+Transport engine thread only.
+
 ### MIDI Engine
-Owns MIDI port enumeration, input/output handles, playback, recording,
-monitoring, and real-time send. Runs on a dedicated thread with RT
-priority elevation.
+Owns MIDI port enumeration, input/output handles, event scheduling,
+recording, monitoring, and real-time send. Schedules events against ticks
+received from the Transport engine. Does not own the clock.
 
 ### Audio Engine
-Owns audio host and device enumeration, audio playback and recording.
-Runs on a dedicated thread.
+Owns audio host and device enumeration. Renders into buffers provided by
+the Transport engine. Does not own the clock.
 
 ### File Engine
 Owns all format I/O — `.mid`, `.mudl`. Neither the MIDI nor Audio engine
@@ -63,7 +73,8 @@ touches the filesystem directly. The File engine calls into
 ### Ux Engine
 Owns subscriptions, the live view TUI, sinks, and shell integration.
 Receives all `EngineUpdate` output from the other engines and routes it
-to subscribers.
+to subscribers. Receives `UxCommand` through the standard Conductor
+routing path — the shell does not talk to the Ux engine directly.
 
 ---
 
@@ -72,7 +83,7 @@ to subscribers.
 Each engine has:
 - **Inbox** — `tokio::sync::mpsc::Receiver<EngineCommand>` where
   `EngineCommand` is the engine-specific variant of `Command`
-  (e.g. `MidiCommand`, `AudioCommand`).
+  (e.g. `MidiCommand`, `AudioCommand`, `TransportCommand`).
 - **Outbox** — a shared `tokio::sync::broadcast::Sender<EngineUpdate>`
   that all engines write to. The Ux engine holds the matching
   `Receiver`.
@@ -81,31 +92,41 @@ The Conductor holds the sending half of each engine inbox and the
 receiving half of the top-level `Command` channel from the shell layer.
 
 ```
-Shell ──▶ Sender<Command> ──▶ Conductor ──▶ Sender<MidiCommand>  ──▶ MIDI Engine
-                                        ──▶ Sender<AudioCommand> ──▶ Audio Engine
-                                        ──▶ Sender<FileCommand>  ──▶ File Engine
+Shell ──▶ Sender<Command> ──▶ Conductor ──▶ Sender<TransportCommand> ──▶ Transport Engine
+                                        ──▶ Sender<MidiCommand>      ──▶ MIDI Engine
+                                        ──▶ Sender<AudioCommand>     ──▶ Audio Engine
+                                        ──▶ Sender<FileCommand>      ──▶ File Engine
+                                        ──▶ Sender<UxCommand>        ──▶ Ux Engine
 
-MIDI Engine  ──▶ ╮
-Audio Engine ──▶ ├──▶ broadcast::Sender<EngineUpdate> ──▶ Ux Engine
-File Engine  ──▶ ╯
+Transport Engine ──▶ ╮
+MIDI Engine      ──▶ ├──▶ broadcast::Sender<EngineUpdate> ──▶ Ux Engine
+Audio Engine     ──▶ ├──▶
+File Engine      ──▶ ╯
 ```
+
+The Transport engine also has a **tick bus** — a separate
+`broadcast::Sender<Tick>` that the MIDI and Audio engines subscribe to.
+This is not routed through the Conductor.
 
 ---
 
 ## RT Boundary Contract
 
-The MIDI engine thread is RT-priority elevated. The following rules apply
-at the RT boundary:
+The RT boundary is owned exclusively by the Transport engine. The
+following rules apply to the Transport engine thread:
 
 - **No allocation** on the hot path (no `Vec`, `String`, `Box`).
 - **No blocking** — no mutex locks, no file I/O, no syscalls except
-  `write` to the MIDI port.
+  `write` to the audio buffer and the tick bus.
 - **No `unwrap`** on the hot path — errors are sent back via the outbox
   as `EngineUpdate::Error`.
 - Channel sends on the hot path use `try_send` — a full inbox is an
   overrun, logged and dropped, never blocked on.
 - `crossbeam::ArrayQueue` is used for lock-free transfer across the RT
   boundary where needed.
+
+The MIDI and Audio engines are **not** RT-elevated. They receive ticks
+from the Transport engine and schedule work accordingly.
 
 ---
 
@@ -114,9 +135,30 @@ at the RT boundary:
 The in-memory timeline is owned by the MIDI engine. Other engines access
 it only through messages — there is no shared reference. The File engine
 requests a snapshot via `FileCommand::SaveMidi` / `FileCommand::SaveMudl`
-and receives the serialised bytes back through the outbox.
+and receives a **cloned** copy of the timeline. Clone cost is negligible
+for realistic session sizes (~50 µs at 10,000 events) and save operations
+are initiated when the clock is stopped.
 
-This is a **decision point** — see open questions below.
+---
+
+## Startup Sequence
+
+At MVP the Conductor starts first. The shell connects via ZMQ after the
+Conductor is running. There is no "start if not running" logic in the
+Conductor — that is a shell-layer concern for post-MVP.
+
+---
+
+## Decisions
+
+| # | Decision |
+|---|---|
+| 1 | Timeline access from File engine is a clone — no shared reference, no read lock |
+| 2 | `MidiCommand::Send` is `Vec<u8>` until `mush-core::midi::types::MidiMessage` is defined in a dedicated PR |
+| 3 | Ux engine receives `UxCommand` through the standard Conductor routing path |
+| 4 | Transport engine is the single RT boundary — MIDI and Audio engines are not RT-elevated |
+| 5 | `Play`, `Stop`, `Seek`, `SetBpm` are `TransportCommand` variants — not owned by MIDI or Audio |
+| 6 | CSP over Actor model — fixed topology, RT boundary constraints, no framework needed |
 
 ---
 
@@ -127,20 +169,9 @@ This is a **decision point** — see open questions below.
 3. ⬜ Engine interfaces (inbox/outbox types) defined in code
 4. ⬜ Timeline bus representation finalised
 5. ⬜ RT boundary contract enforced by type (not just convention)
-6. ⬜ MIDI engine extracted end-to-end as proof of concept
-7. ⬜ Audio engine extracted
-8. ⬜ File engine extracted
-9. ⬜ Conductor reduced to topology manager + fan-out
-10. ⬜ Ux engine extracted
-
----
-
-## Open Questions
-
-1. **Timeline ownership** — does the File engine receive a cloned snapshot
-   or does it hold a read lock? Clone is safer at the RT boundary but
-   expensive for large timelines.
-2. **`MidiCommand::Send`** — currently `Vec<u8>`. Replace with
-   `MidiMessage` once `mush-core::midi::types::MidiMessage` is defined.
-3. **Ux engine inbox** — does the Ux engine receive `UxCommand` through
-   the same routing path, or does the shell layer talk to it directly?
+6. ⬜ Transport engine extracted end-to-end as proof of concept
+7. ⬜ MIDI engine extracted
+8. ⬜ Audio engine extracted
+9. ⬜ File engine extracted
+10. ⬜ Conductor reduced to topology manager + fan-out
+11. ⬜ Ux engine extracted
