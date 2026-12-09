@@ -3,10 +3,12 @@ mod repl;
 mod version;
 
 use clap::{CommandFactory, Parser};
+use log_alsa;
 use mush_core::shell::Shell;
 use mush_core::zmq_client::ZmqClient;
 use mush_core::{Response, addrs};
 use mush_tracing::tracing;
+
 use std::path::PathBuf;
 
 /// mash — Audio shell
@@ -14,7 +16,7 @@ use std::path::PathBuf;
 #[command(version, about)]
 struct Cli {
     /// Log level: error, warn, info, debug, trace [default: info]
-    #[arg(long, value_name = "LEVEL", default_value = "info")]
+    #[arg(long, value_name = "LEVEL", default_value = "warn")]
     log_level: tracing::Level,
 
     /// Log file path [default: ~/.local/share/drumsandwires/<bin>.log]
@@ -70,6 +72,9 @@ async fn main() {
 
     tracing::info!(shell = app_name, version = version::compact(), "starting");
     tracing::debug!(version = version::long(), "full version");
+
+    #[cfg(target_os = "linux")]
+    log_alsa::set_error_handler();
 
     mush_core::shell::run(MashShell, addrs::CMD_INPROC, addrs::PUB_INPROC, 44_100)
         .await
