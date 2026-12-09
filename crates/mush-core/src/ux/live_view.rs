@@ -32,7 +32,7 @@ use std::io::{Write, stdout};
 
 use crate::{
     transport::TransportCommand,
-    transport::update::{EngineUpdate, MidiUpdate, TransportStatus},
+    transport::update::{EngineUpdate, MidiUpdate, TransportStatus, TransportUpdate},
     ux::zmq_client::ZmqClient,
 };
 
@@ -180,7 +180,7 @@ pub async fn run_live_view(client: &mut ZmqClient, config: LiveViewConfig) -> st
                         render_screen(&events, view, &config, &transport)?;
                     }
 
-                    Some(EngineUpdate::Transport(ts)) => {
+                    Some(EngineUpdate::Transport(TransportUpdate::Status(ts))) => {
                         transport = ts;
                         render_screen(&events, view, &config, &transport)?;
                     }
@@ -385,4 +385,3 @@ fn render_event_row(idx: usize, event: &DisplayEvent, view: View, dir_glyph: &st
         }
     }
 }
-

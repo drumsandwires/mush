@@ -1,7 +1,7 @@
 // crates/nu_plugin_midi/src/commands/stop.rs
 
 use mush_core::transport::TransportCommand;
-use mush_core::update::{AudioUpdate, EngineUpdate};
+use mush_core::update::{EngineUpdate, TransportUpdate};
 use mush_core::zmq_client::ZmqSubscriber;
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
 use nu_protocol::{LabeledError, Signature, Span, Type, Value};
@@ -13,15 +13,16 @@ pub struct Stop;
 impl SimplePluginCommand for Stop {
     type Plugin = MidiPlugin;
 
-    fn name(&self) -> &str { "midi stop" }
+    fn name(&self) -> &str {
+        "midi stop"
+    }
 
     fn description(&self) -> &str {
         "Stop transport playback"
     }
 
     fn signature(&self) -> Signature {
-        Signature::build(self.name())
-            .input_output_type(Type::Nothing, Type::Nothing)
+        Signature::build(self.name()).input_output_type(Type::Nothing, Type::Nothing)
     }
 
     fn run(
@@ -53,7 +54,7 @@ impl SimplePluginCommand for Stop {
 
             loop {
                 match sub.recv_update().await {
-                    Some(EngineUpdate::Audio(AudioUpdate::TransportStopped)) => {
+                    Some(EngineUpdate::Transport(TransportUpdate::Stopped)) => {
                         tracing::debug!("stop: done");
                         return Ok(Value::nothing(Span::unknown()));
                     }
@@ -74,3 +75,4 @@ impl SimplePluginCommand for Stop {
         })
     }
 }
+

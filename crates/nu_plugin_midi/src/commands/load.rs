@@ -1,5 +1,5 @@
 use mush_core::transport::TransportCommand;
-use mush_core::update::{EngineUpdate, MidiUpdate};
+use mush_core::update::{EngineUpdate, FileUpdate, MidiUpdate};
 use mush_core::zmq_client::ZmqSubscriber;
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
 use nu_protocol::{LabeledError, Signature, Span, SyntaxShape, Type, Value};
@@ -61,7 +61,7 @@ impl SimplePluginCommand for Load {
         })?;
 
         match update {
-            Some(EngineUpdate::Midi(MidiUpdate::LoadDatafileAck(path))) => {
+            Some(EngineUpdate::File(FileUpdate::LoadAck(path))) => {
                 tracing::debug!(path = %path, "load: done");
                 Ok(Value::nothing(Span::unknown()))
             }
@@ -73,4 +73,3 @@ impl SimplePluginCommand for Load {
         }
     }
 }
-

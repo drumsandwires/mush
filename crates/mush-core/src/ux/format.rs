@@ -1,7 +1,9 @@
 use crate::{
     audio::display::list_hosts_and_devices,
     midi::display::list_enumerated_devices,
-    transport::update::{AudioUpdate, EngineUpdate, MidiUpdate},
+    transport::update::{
+        AudioUpdate, EngineUpdate, FileUpdate, MidiUpdate, TransportUpdate, UxUpdate,
+    },
 };
 
 /// Convert an [`EngineUpdate`] into a display string.
@@ -14,8 +16,10 @@ use crate::{
 /// in future, but for MVP the output is identical across shells.
 pub fn format_update(update: &EngineUpdate) -> Option<String> {
     match update {
-        EngineUpdate::Audio(AudioUpdate::TransportStarted) => Some("▶ transport started".into()),
-        EngineUpdate::Audio(AudioUpdate::TransportStopped) => Some("■ transport stopped".into()),
+        EngineUpdate::Transport(TransportUpdate::Started) => Some("▶ transport started".into()),
+        EngineUpdate::Transport(TransportUpdate::Stopped) => Some("■ transport stopped".into()),
+        EngineUpdate::Transport(TransportUpdate::Status(_)) => None,
+
         EngineUpdate::Audio(AudioUpdate::PlayheadMoved(_)) => None,
         EngineUpdate::Audio(AudioUpdate::DeviceList(s)) => Some(list_hosts_and_devices(s)),
         EngineUpdate::Audio(AudioUpdate::HostList(hosts)) => {
@@ -44,28 +48,19 @@ pub fn format_update(update: &EngineUpdate) -> Option<String> {
         EngineUpdate::Midi(MidiUpdate::EventDispatched { channel, note, vel }) => {
             Some(format!("▶ MIDI event — ch:{channel} note:{note} vel:{vel}"))
         }
-
-        // Response to MidiPortGet — shows both assignments
         EngineUpdate::Midi(MidiUpdate::PortAssignments { input, output }) => {
             let in_str = input.as_deref().unwrap_or("(none selected)");
             let out_str = output.as_deref().unwrap_or("(none selected)");
             Some(format!("in:  {in_str}\nout: {out_str}"))
         }
-
-        // Response to MidiOutputPort set/clear
         EngineUpdate::Midi(MidiUpdate::ActivePort(name)) => Some(match name {
             Some(n) => format!("MIDI output port: {n}"),
             None => "MIDI output port: (none selected)".into(),
         }),
-
-        // Response to MidiInputPort set/clear
         EngineUpdate::Midi(MidiUpdate::ActiveInputPort(name)) => Some(match name {
             Some(n) => format!("MIDI input port: {n}"),
             None => "MIDI input port: (none selected)".into(),
         }),
-
-        EngineUpdate::Midi(MidiUpdate::LoadDatafileAck(path)) => Some(format!("✓ loaded {path}")),
-        EngineUpdate::Midi(MidiUpdate::SaveAck(path)) => Some(format!("✓ saved {path}")),
         EngineUpdate::Midi(MidiUpdate::RecordStarted) => Some("⏺ recording started".into()),
         EngineUpdate::Midi(MidiUpdate::RecordSaved(path, count)) => {
             Some(format!("✓ {count} events saved to {path}"))
@@ -73,16 +68,27 @@ pub fn format_update(update: &EngineUpdate) -> Option<String> {
         EngineUpdate::Midi(MidiUpdate::RecordEmpty) => {
             Some("recording stopped — 0 events captured".into())
         }
-        EngineUpdate::Midi(MidiUpdate::Error(e)) => Some(format!("✗ MIDI error: {e}")),
-        EngineUpdate::Midi(MidiUpdate::MessageReceived { data, .. }) => {
-            let hex: Vec<String> = data.iter().map(|b| format!("{b:#04X}")).collect();
-            Some(format!("← {}", hex.join(" ")))
-        }
-        EngineUpdate::Midi(MidiUpdate::ReceiveComplete(n)) => Some(format!(
-            "✓ receive complete — {n} message{}",
-            if *n == 1 { "" } else { "s" }
+        EngineUpdate::Midi(MidiUpdate::MessageReceived { data, timestamp }) => Some(format!(
+            "MIDI rx [{timestamp}µs]: {}",
+            data.iter()
+                .map(|b| format!("{b:02X}"))
+                .collect::<Vec<_>>()
+                .join(" ")
         )),
-        EngineUpdate::Transport(_) => None,
+        EngineUpdate::Midi(MidiUpdate::ReceiveComplete(count)) => {
+            Some(format!("receive complete — {count} messages captured"))
+        }
+        EngineUpdate::Midi(MidiUpdate::Error(e)) => Some(format!("✗ MIDI error: {e}")),
+
+        EngineUpdate::File(FileUpdate::SaveAck(path)) => Some(format!("✓ saved {path}")),
+        EngineUpdate::File(FileUpdate::LoadAck(path)) => Some(format!("✓ loaded {path}")),
+        EngineUpdate::File(FileUpdate::Error(e)) => Some(format!("✗ file error: {e}")),
+
+        EngineUpdate::Ux(UxUpdate::Subscribed) => None,
+        EngineUpdate::Ux(UxUpdate::Unsubscribed) => None,
+        EngineUpdate::Ux(UxUpdate::LiveViewStarted) => None,
+        EngineUpdate::Ux(UxUpdate::LiveViewStopped) => None,
+        EngineUpdate::Ux(UxUpdate::Error(e)) => Some(format!("✗ ux error: {e}")),
     }
 }
 
@@ -98,13 +104,13 @@ mod tests {
 
     #[test]
     fn transport_started_formats() {
-        let u = EngineUpdate::Audio(AudioUpdate::TransportStarted);
+        let u = EngineUpdate::Transport(TransportUpdate::Started);
         assert_eq!(format_update(&u), Some("▶ transport started".into()));
     }
 
     #[test]
     fn transport_stopped_formats() {
-        let u = EngineUpdate::Audio(AudioUpdate::TransportStopped);
+        let u = EngineUpdate::Transport(TransportUpdate::Stopped);
         assert_eq!(format_update(&u), Some("■ transport stopped".into()));
     }
 
@@ -233,13 +239,13 @@ mod tests {
 
     #[test]
     fn load_mudl_ack_formats() {
-        let u = EngineUpdate::Midi(MidiUpdate::LoadDatafileAck("song.mudl".into()));
+        let u = EngineUpdate::File(FileUpdate::LoadAck("song.mudl".into()));
         assert_eq!(format_update(&u), Some("✓ loaded song.mudl".into()));
     }
 
     #[test]
     fn save_ack_formats() {
-        let u = EngineUpdate::Midi(MidiUpdate::SaveAck("output/song.mid".into()));
+        let u = EngineUpdate::File(FileUpdate::SaveAck("output/song.mid".into()));
         assert_eq!(format_update(&u), Some("✓ saved output/song.mid".into()));
     }
 
