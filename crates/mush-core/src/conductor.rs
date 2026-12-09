@@ -22,7 +22,9 @@ use crate::midi::serial::load::{MidiPayload, load_midi};
 use crate::midi::types::{MidiPortDirection, MidiPortInfo};
 use crate::transport::state::{MidiEvent, TransportCommand, TransportState};
 use crate::transport::update::TransportStatus;
-use crate::transport::update::{AudioUpdate, EngineUpdate, MidiUpdate};
+use crate::transport::update::{
+    AudioUpdate, EngineUpdate, FileUpdate, MidiUpdate, TransportUpdate,
+};
 use crate::ux::subscription::{Subscription, subscription};
 use crate::ux::zmq_transport::ZmqTransport;
 
@@ -185,7 +187,12 @@ pub struct Conductor {
     ctx: tmq::Context,
     transport: ZmqTransport,
 
+    transport_rx: mpsc::Receiver<TransportUpdate>,
+    /// Sender side cloned into `ClockArgs` on each `Play` command.
+    transport_tx: mpsc::Sender<TransportUpdate>,
+
     audio_rx: mpsc::Receiver<AudioUpdate>,
+
     /// Sender side cloned into `ClockArgs` on each `Play` command.
     audio_tx: mpsc::Sender<AudioUpdate>,
 
@@ -248,6 +255,7 @@ impl Conductor {
         (
             Self,
             Arc<ArrayQueue<[u8; 3]>>,
+            mpsc::Sender<TransportUpdate>,
             mpsc::Sender<AudioUpdate>,
             mpsc::Sender<MidiUpdate>,
         ),
@@ -256,6 +264,7 @@ impl Conductor {
         let ctx = tmq::Context::new();
         let transport = ZmqTransport::bind(&ctx, cmd_addr, pub_addr)?;
 
+        let (transport_tx, transport_rx) = mpsc::channel(CHANNEL_CAPACITY);
         let (audio_tx, audio_rx) = mpsc::channel(CHANNEL_CAPACITY);
         let (midi_tx, midi_rx) = mpsc::channel(CHANNEL_CAPACITY);
         let (input_tx, input_rx) = mpsc::channel(INPUT_CHANNEL_CAPACITY);
@@ -267,6 +276,8 @@ impl Conductor {
             ctx,
             transport,
             audio_tx: audio_tx.clone(),
+            transport_tx: transport_tx.clone(),
+            transport_rx,
             audio_rx,
             midi_rx,
             subs: Vec::new(),
@@ -281,7 +292,7 @@ impl Conductor {
 
         info!(sample_rate, "conductor created");
 
-        Ok((conductor, midi_queue, audio_tx, midi_tx))
+        Ok((conductor, midi_queue, transport_tx, audio_tx, midi_tx))
     }
 
     /// Return a reference to the shared ZMQ context.
@@ -477,7 +488,7 @@ impl Conductor {
     async fn cmd_transp_play(&mut self) {
         info!("Play");
         self.start_clock();
-        self.emit_all(EngineUpdate::Audio(AudioUpdate::TransportStarted))
+        self.emit_all(EngineUpdate::Transport(TransportUpdate::Started))
             .await;
     }
 
@@ -487,7 +498,7 @@ impl Conductor {
             self.stop_record(None).await;
         }
         self.stop_clock();
-        self.emit_all(EngineUpdate::Audio(AudioUpdate::TransportStopped))
+        self.emit_all(EngineUpdate::Transport(TransportUpdate::Stopped))
             .await;
     }
 
@@ -549,7 +560,7 @@ impl Conductor {
                     .playhead
                     .store(0, std::sync::atomic::Ordering::Release);
                 debug!(path = %path_str, events = count, tpb, "{label} loaded");
-                self.emit_all(EngineUpdate::Midi(MidiUpdate::LoadDatafileAck(path_str)))
+                self.emit_all(EngineUpdate::File(FileUpdate::LoadAck(path_str)))
                     .await;
             }
             Err(e) => {
@@ -572,7 +583,7 @@ impl Conductor {
             Ok(()) => {
                 let path_str = path.display().to_string();
                 info!(path = %path_str, "timeline saved");
-                self.emit_all(EngineUpdate::Midi(MidiUpdate::SaveAck(path_str)))
+                self.emit_all(EngineUpdate::File(FileUpdate::SaveAck(path_str)))
                     .await;
             }
             Err(e) => {
@@ -1365,7 +1376,8 @@ impl Conductor {
             is_recording: self.state.is_recording.load(Ordering::Relaxed),
             bpm,
         };
-        self.emit_all(EngineUpdate::Transport(status)).await;
+        self.emit_all(EngineUpdate::Transport(TransportUpdate::Status(status)))
+            .await;
     }
 
     /// Fan out an `EngineUpdate` to all subscribers and the ZMQ PUB socket.
@@ -1492,6 +1504,7 @@ mod tests {
     fn make_conductor() -> (
         Conductor,
         Arc<ArrayQueue<[u8; 3]>>,
+        mpsc::Sender<TransportUpdate>,
         mpsc::Sender<AudioUpdate>,
         mpsc::Sender<MidiUpdate>,
     ) {
@@ -1501,12 +1514,12 @@ mod tests {
     // 6.3.1 — Play command starts clock and emits TransportStarted
     #[tokio::test]
     async fn play_emits_transport_started() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
 
         conductor.handle_command(TransportCommand::Play).await;
         let update = handle.recv().await.unwrap();
-        assert_eq!(update, EngineUpdate::Audio(AudioUpdate::TransportStarted));
+        assert_eq!(update, EngineUpdate::Transport(TransportUpdate::Started));
         assert!(conductor.op.clock.is_some());
         assert!(
             conductor
@@ -1519,13 +1532,13 @@ mod tests {
     // 6.3.2 — Stop command drops clock and emits TransportStopped
     #[tokio::test]
     async fn stop_emits_transport_stopped() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor.handle_command(TransportCommand::Play).await;
         let _ = handle.recv().await.unwrap();
         conductor.handle_command(TransportCommand::Stop).await;
         let update = handle.recv().await.unwrap();
-        assert_eq!(update, EngineUpdate::Audio(AudioUpdate::TransportStopped));
+        assert_eq!(update, EngineUpdate::Transport(TransportUpdate::Stopped));
         assert!(conductor.op.clock.is_none());
         assert!(
             !conductor
@@ -1538,7 +1551,7 @@ mod tests {
     // 6.3.3 — Second Play is a no-op (clock already running)
     #[tokio::test]
     async fn double_play_is_noop() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.handle_command(TransportCommand::Play).await;
         let clock_ptr = conductor.op.clock.as_ref().map(|c| c as *const _);
         conductor.handle_command(TransportCommand::Play).await;
@@ -1551,7 +1564,7 @@ mod tests {
     // 8.3.7 — SetBpm updates TransportState
     #[tokio::test]
     async fn set_bpm_updates_state() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
             .handle_command(TransportCommand::SetBpm(140.0))
             .await;
@@ -1561,7 +1574,7 @@ mod tests {
     // 8.3.7 — Seek updates playhead and next_event_idx
     #[tokio::test]
     async fn seek_updates_playhead() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
             .handle_command(TransportCommand::Seek(88_200))
             .await;
@@ -1577,7 +1590,7 @@ mod tests {
     // 8.3.7 — QueueEvent uses live BPM from TransportState
     #[tokio::test]
     async fn queue_event_uses_live_bpm() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
             .handle_command(TransportCommand::SetBpm(60.0))
             .await;
@@ -1595,7 +1608,7 @@ mod tests {
     // 6.3.5 — Update reaches SubscriptionHandle
     #[tokio::test]
     async fn update_reaches_subscription_handle() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
             .emit_all(EngineUpdate::Audio(AudioUpdate::PlayheadMoved(44_100)))
@@ -1610,11 +1623,11 @@ mod tests {
     // 6.3.6 — Closed subscription is removed cleanly
     #[tokio::test]
     async fn closed_subscription_removed_cleanly() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let handle = conductor.subscribe();
         drop(handle);
         conductor
-            .emit_all(EngineUpdate::Audio(AudioUpdate::TransportStopped))
+            .emit_all(EngineUpdate::Transport(TransportUpdate::Stopped))
             .await;
         assert_eq!(conductor.subs.len(), 0);
     }
@@ -1622,14 +1635,14 @@ mod tests {
     // 6.3.10 — Multiple subscriptions all receive update
     #[tokio::test]
     async fn multiple_subscriptions_all_receive_update() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle_a = conductor.subscribe();
         let mut handle_b = conductor.subscribe();
         let mut handle_c = conductor.subscribe();
         conductor
-            .emit_all(EngineUpdate::Audio(AudioUpdate::TransportStarted))
+            .emit_all(EngineUpdate::Transport(TransportUpdate::Started))
             .await;
-        let expected = EngineUpdate::Audio(AudioUpdate::TransportStarted);
+        let expected = EngineUpdate::Transport(TransportUpdate::Started);
         assert_eq!(handle_a.recv().await.unwrap(), expected);
         assert_eq!(handle_b.recv().await.unwrap(), expected);
         assert_eq!(handle_c.recv().await.unwrap(), expected);
@@ -1638,14 +1651,14 @@ mod tests {
     // 8.3.5 — Timeline is empty on construction
     #[tokio::test]
     async fn timeline_empty_on_construction() {
-        let (conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         assert!(conductor.timeline.read().unwrap().is_empty());
     }
 
     // 8.3.5 — QueueEvent appends note-on and note-off to timeline
     #[tokio::test]
     async fn queue_event_appends_note_pair() {
-        let (conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.queue_event(MidiEvent {
             beat: 1.0,
             channel: 1,
@@ -1662,7 +1675,7 @@ mod tests {
     // 8.3.5 — Timeline remains sorted after multiple QueueEvent calls
     #[tokio::test]
     async fn queue_event_timeline_stays_sorted() {
-        let (conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.queue_event(MidiEvent {
             beat: 3.0,
             channel: 1,
@@ -1694,7 +1707,7 @@ mod tests {
     // 8.3.x — LoadMidi resets playhead to zero
     #[tokio::test]
     async fn load_midi_resets_playhead() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let path = std::path::PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../tests/fixtures/test.mid"
@@ -1723,7 +1736,7 @@ mod tests {
     // 8.3.5 — LoadMidi with a valid fixture populates the timeline
     #[tokio::test]
     async fn load_midi_populates_timeline() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         let path = std::path::PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -1734,16 +1747,13 @@ mod tests {
             .await;
         assert!(!conductor.timeline.read().unwrap().is_empty());
         let update = handle.recv().await.unwrap();
-        assert!(matches!(
-            update,
-            EngineUpdate::Midi(MidiUpdate::LoadDatafileAck(_))
-        ));
+        assert!(matches!(update, EngineUpdate::File(FileUpdate::LoadAck(_))));
     }
 
     // 8.3.6 — MidiDevices emits PortList
     #[tokio::test]
     async fn midi_devices_emits_port_list() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
             .handle_command(TransportCommand::MidiDevices)
@@ -1758,7 +1768,7 @@ mod tests {
     // // 8.3.6 — MidiPort(None) emits ActivePort(None) and clears connection
     // #[tokio::test]
     // async fn midi_port_none_clears_connection() {
-    //     let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+    //     let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
     //     let mut handle = conductor.subscribe();
     //     conductor
     //         .handle_command(TransportCommand::MidiPortGet)
@@ -1772,7 +1782,7 @@ mod tests {
     // MidiPortGet emits PortAssignments with both in and out assignments
     #[tokio::test]
     async fn midi_port_get_emits_assignments() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
             .handle_command(TransportCommand::MidiPortGet)
@@ -1791,7 +1801,7 @@ mod tests {
     // 8.3.6 — MidiPort(Some(invalid)) emits Error
     #[tokio::test]
     async fn midi_port_invalid_name_emits_error() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
             .handle_command(TransportCommand::MidiOutputPort(Some(
@@ -1806,7 +1816,7 @@ mod tests {
     // 8.3.6 — SendMessage with no port selected emits Error
     #[tokio::test]
     async fn send_message_no_port_emits_error() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
             .handle_command(TransportCommand::SendMessage(vec![0x90, 60, 100]))
@@ -1818,7 +1828,7 @@ mod tests {
     // 8.3.6 — SendMessage with invalid byte length emits Error
     #[tokio::test]
     async fn send_message_invalid_length_emits_error() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
             .handle_command(TransportCommand::SendMessage(vec![0x90, 60, 100, 0]))
@@ -1830,7 +1840,7 @@ mod tests {
     // 8.3.8 — Conductor starts with input mode Off
     #[tokio::test]
     async fn input_mode_off_on_construction() {
-        let (conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         assert_eq!(conductor.op.input_mode, InputMode::Off);
         assert!(conductor.op.midi_input.is_none());
         assert!(!conductor.op.pre_roll_active);
@@ -1840,7 +1850,7 @@ mod tests {
     // 8.3.8 — Ignore with no active input is a no-op (no panic)
     #[tokio::test]
     async fn ignore_with_no_input_is_noop() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor.handle_command(TransportCommand::Ignore).await;
         // Emits ActivePort(None) even when already off.
@@ -1852,7 +1862,7 @@ mod tests {
     // 8.3.8 — Record(stop) with no active capture emits Error
     #[tokio::test]
     async fn record_stop_without_start_emits_error() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
             .handle_command(TransportCommand::Record {
@@ -1867,7 +1877,7 @@ mod tests {
     // 8.3.8 — SetAutosavePath updates pre-roll path
     #[tokio::test]
     async fn set_autosave_path_updates_preroll() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let path = PathBuf::from("/tmp/test-autosave.mudl");
         conductor
             .handle_command(TransportCommand::SetAutosavePath(path.clone()))
@@ -1878,7 +1888,7 @@ mod tests {
     // 8.3.8 — MidiInputPort rejects unknown selector, state unchanged
     #[tokio::test]
     async fn midi_input_port_updates_state() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
 
         // No real ports available in test environment — selector is rejected.
         conductor
@@ -1890,14 +1900,14 @@ mod tests {
     // 8.3.8 — pre-roll is empty on construction
     #[tokio::test]
     async fn pre_roll_empty_on_construction() {
-        let (conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         assert!(conductor.op.pre_roll.is_empty());
     }
 
     // 8.3.8 — handle_input_event feeds pre-roll when pre_roll_active
     #[tokio::test]
     async fn handle_input_event_feeds_preroll_when_active() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.op.pre_roll_active = true;
         let event = InputEvent {
             wall_time: std::time::Instant::now(),
@@ -1911,7 +1921,7 @@ mod tests {
     // 8.3.8 — handle_input_event does not feed pre-roll when inactive
     #[tokio::test]
     async fn handle_input_event_skips_preroll_when_inactive() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.op.pre_roll_active = false;
         let event = InputEvent {
             wall_time: std::time::Instant::now(),
@@ -1925,7 +1935,7 @@ mod tests {
     // 8.3.8 — handle_input_event feeds record buffer when recording
     #[tokio::test]
     async fn handle_input_event_feeds_record_buffer() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.op.record_buffer = Some(Vec::new());
         let event = InputEvent {
             wall_time: std::time::Instant::now(),
@@ -1956,7 +1966,7 @@ mod tests {
     // 8.4.1 — TransportCommand::Receive sets input_mode to Receive
     #[tokio::test]
     async fn receive_command_sets_input_mode() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
             .handle_command(TransportCommand::Receive {
                 count: Some(4),
@@ -1976,7 +1986,7 @@ mod tests {
     // 8.4.2 — Receive mode does not activate the pre-roll
     #[tokio::test]
     async fn receive_mode_does_not_activate_pre_roll() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
             .handle_command(TransportCommand::Receive {
                 count: Some(1),
@@ -1989,7 +1999,7 @@ mod tests {
     // 8.4.3 — handle_input_event in Receive mode increments received counter
     #[tokio::test]
     async fn receive_mode_increments_received_on_event() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.op.input_mode = InputMode::Receive {
             count: Some(4),
             timeout: None,
@@ -2013,7 +2023,7 @@ mod tests {
     // 8.4.4 — handle_input_event stops and resets to Off when count is reached
     #[tokio::test]
     async fn receive_mode_stops_at_count() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.op.input_mode = InputMode::Receive {
             count: Some(2),
             timeout: None,
@@ -2035,7 +2045,7 @@ mod tests {
     // 8.4.5 — check_receive_timeout is a no-op when mode is Off
     #[tokio::test]
     async fn check_receive_timeout_noop_when_off() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         assert_eq!(conductor.op.input_mode, InputMode::Off);
         // Should not panic or change state
         conductor.check_receive_timeout().await;
@@ -2045,7 +2055,7 @@ mod tests {
     // 8.4.6 — check_receive_timeout fires when deadline is in the past
     #[tokio::test]
     async fn check_receive_timeout_fires_when_deadline_passed() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.op.input_mode = InputMode::Receive {
             count: None,
             timeout: Some(std::time::Duration::from_millis(1)),
@@ -2062,7 +2072,7 @@ mod tests {
     // 8.4.7 — check_receive_timeout does not fire when deadline is in the future
     #[tokio::test]
     async fn check_receive_timeout_does_not_fire_early() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.op.input_mode = InputMode::Receive {
             count: None,
             timeout: Some(std::time::Duration::from_secs(60)),
@@ -2079,7 +2089,7 @@ mod tests {
     // 8.4.8 — Receive mode resets deadline on each event (idle timeout behaviour)
     #[tokio::test]
     async fn receive_mode_resets_deadline_on_event() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let timeout = std::time::Duration::from_secs(2);
         let initial_deadline = std::time::Instant::now() + timeout;
 
@@ -2116,7 +2126,7 @@ mod tests {
     // 8.4.9 — send_raw_message accepts SysEx (variable length, > 3 bytes)
     #[tokio::test]
     async fn send_raw_message_accepts_sysex() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         // No output port open — expect an Error update, not a length rejection
         conductor
             .handle_command(TransportCommand::SendMessage(vec![
@@ -2130,7 +2140,7 @@ mod tests {
     // 8.4.10 — send_raw_message rejects empty payload
     #[tokio::test]
     async fn send_raw_message_rejects_empty() {
-        let (mut conductor, _q, _audio_tx, _midi_tx) = make_conductor();
+        let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
             .handle_command(TransportCommand::SendMessage(vec![]))
             .await;

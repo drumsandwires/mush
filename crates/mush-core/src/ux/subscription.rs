@@ -16,7 +16,7 @@
 
 use tokio::sync::mpsc;
 
-use crate::transport::update::EngineUpdate;
+use crate::transport::update::{EngineUpdate, TransportUpdate};
 
 /// Conductor-side half of a subscription pair.
 ///
@@ -94,7 +94,7 @@ mod tests {
     #[tokio::test]
     async fn send_delivers_to_handle() {
         let (sub, mut handle) = subscription(32);
-        let update = EngineUpdate::Audio(AudioUpdate::TransportStarted);
+        let update = EngineUpdate::Transport(TransportUpdate::Started);
 
         sub.send(update.clone()).unwrap();
         let received = handle.recv().await.unwrap();
@@ -124,7 +124,7 @@ mod tests {
     fn send_returns_err_after_handle_dropped() {
         let (sub, handle) = subscription(32);
         drop(handle);
-        let result = sub.send(EngineUpdate::Audio(AudioUpdate::TransportStopped));
+        let result = sub.send(EngineUpdate::Transport(TransportUpdate::Stopped));
         assert!(result.is_err());
     }
 
