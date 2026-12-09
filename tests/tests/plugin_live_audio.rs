@@ -10,7 +10,7 @@ fn make_audio_plugin() -> Result<AudioPlugin, Box<dyn std::error::Error>> {
 
     let (conductor, midi_queue, audio_tx, midi_tx, ctx, sub_handle) =
         rt_handle.block_on(async {
-            let (mut conductor, midi_queue, audio_tx, midi_tx) = Conductor::new(
+            let (mut conductor, midi_queue, _transport_tx, audio_tx, midi_tx) = Conductor::new(
                 mush_core::addrs::CMD_INPROC,
                 mush_core::addrs::PUB_INPROC,
                 44_100,

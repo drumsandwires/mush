@@ -16,7 +16,7 @@
 
 use tokio::sync::mpsc;
 
-use crate::transport::update::{EngineUpdate, TransportUpdate};
+use crate::transport::update::EngineUpdate;
 
 /// Conductor-side half of a subscription pair.
 ///
@@ -88,7 +88,7 @@ pub fn subscription(capacity: usize) -> (Subscription, SubscriptionHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::update::{AudioUpdate, EngineUpdate};
+    use crate::update::{EngineUpdate, TransportUpdate};
 
     // 6.1.3 — Subscription::send() delivers to handle
     #[tokio::test]

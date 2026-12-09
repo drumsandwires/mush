@@ -42,7 +42,7 @@ pub async fn run<S: Shell + 'static>(
 ) -> Result<(), tmq::TmqError> {
     let printer = ExternalPrinter::<String>::new(32);
 
-    let (mut conductor, _midi_queue, _audio_tx, _midi_tx) =
+    let (mut conductor, _midi_queue, _transport_tx, _audio_tx, _midi_tx) =
         Conductor::new(cmd_addr, pub_addr, sample_rate)?;
 
     let mut handle = conductor.subscribe();

@@ -10,38 +10,41 @@ mod version;
 
 fn main() -> anyhow::Result<()> {
     let _guard = mush_tracing::init(mush_tracing::TracingConfig::default());
-    tracing::info!(plugin = "nu_plugin_midi", version = version::compact(), "starting");
+    tracing::info!(
+        plugin = "nu_plugin_midi",
+        version = version::compact(),
+        "starting"
+    );
     tracing::debug!(version = version::long(), "full version");
 
-    let rt        = tokio::runtime::Runtime::new()?;
+    let rt = tokio::runtime::Runtime::new()?;
     let rt_handle = rt.handle().clone();
 
-    let (conductor, midi_queue, audio_tx, midi_tx, ctx, client) =
-        rt_handle.block_on(async {
-            let (mut conductor, midi_queue, audio_tx, midi_tx) = Conductor::new(
-                mush_core::addrs::CMD_INPROC,
-                mush_core::addrs::PUB_INPROC,
-                44_100,
-            )?;
-            let ctx = conductor.context().clone();
+    let (conductor, midi_queue, audio_tx, midi_tx, ctx, client) = rt_handle.block_on(async {
+        let (mut conductor, midi_queue, _transport_tx, audio_tx, midi_tx) = Conductor::new(
+            mush_core::addrs::CMD_INPROC,
+            mush_core::addrs::PUB_INPROC,
+            44_100,
+        )?;
+        let ctx = conductor.context().clone();
 
-            // Keep-alive: prevents emit_all from seeing subs=0 and shutting
-            // the conductor down. Drained by a background task so the channel
-            // never fills. Must be spawned here, inside the runtime context.
-            let mut keep_alive = conductor.subscribe();
-            tokio::spawn(async move {
-                while keep_alive.recv().await.is_some() {
-                    // discard — exists only to keep subs non-empty
-                }
-            });
+        // Keep-alive: prevents emit_all from seeing subs=0 and shutting
+        // the conductor down. Drained by a background task so the channel
+        // never fills. Must be spawned here, inside the runtime context.
+        let mut keep_alive = conductor.subscribe();
+        tokio::spawn(async move {
+            while keep_alive.recv().await.is_some() {
+                // discard — exists only to keep subs non-empty
+            }
+        });
 
-            let client = ZmqClient::connect(
-                &ctx,
-                mush_core::addrs::CMD_INPROC,
-                mush_core::addrs::PUB_INPROC,
-            )?;
-            Ok::<_, anyhow::Error>((conductor, midi_queue, audio_tx, midi_tx, ctx, client))
-        })?;
+        let client = ZmqClient::connect(
+            &ctx,
+            mush_core::addrs::CMD_INPROC,
+            mush_core::addrs::PUB_INPROC,
+        )?;
+        Ok::<_, anyhow::Error>((conductor, midi_queue, audio_tx, midi_tx, ctx, client))
+    })?;
 
     // Conductor runs for the lifetime of the plugin process.
     rt_handle.spawn(async move { conductor.run().await });
@@ -61,3 +64,4 @@ fn main() -> anyhow::Result<()> {
     serve_plugin(&plugin, MsgPackSerializer);
     Ok(())
 }
+

@@ -187,8 +187,11 @@ pub struct Conductor {
     ctx: tmq::Context,
     transport: ZmqTransport,
 
+    #[allow(dead_code)]
     transport_rx: mpsc::Receiver<TransportUpdate>,
+
     /// Sender side cloned into `ClockArgs` on each `Play` command.
+    #[allow(dead_code)]
     transport_tx: mpsc::Sender<TransportUpdate>,
 
     audio_rx: mpsc::Receiver<AudioUpdate>,
