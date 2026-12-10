@@ -6,6 +6,6 @@ pub mod state;
 pub mod timeline;
 pub mod update;
 
-pub use command::{AudioCommand, Command, FileCommand, MidiCommand, UxCommand};
-pub use state::{HasSamplePos, MidiEvent, LegacyTransportCommand, TransportState};
+pub use command::{AudioCommand, Command, FileCommand, MidiCommand, TransportCommand, UxCommand};
+pub use state::{HasSamplePos, LegacyTransportCommand, MidiEvent, TransportState};
 pub use update::{AudioUpdate, EngineUpdate, MidiUpdate, TransportStatus};
