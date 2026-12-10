@@ -3,7 +3,7 @@ use tmq::publish::Publish;
 use tmq::router::Router;
 use tmq::{Context, publish, router};
 
-use crate::transport::TransportCommand;
+use crate::transport::LegacyTransportCommand;
 use crate::transport::update::EngineUpdate;
 
 /// Server-side ZMQ transport.
@@ -41,13 +41,13 @@ impl ZmqTransport {
 
         Ok(Self { router, pub_socket })
     }
-    /// Receive the next `TransportCommand` from any connected shell.
+    /// Receive the next `LegacyTransportCommand` from any connected shell.
     ///
     /// Suspends until a message arrives — does not block the thread.
     /// Returns `None` if the socket is closed or the message cannot
     /// be deserialised.
     #[tracing::instrument(skip(self), name = "zmq.recv_command")]
-    pub async fn recv_command(&mut self) -> Option<TransportCommand> {
+    pub async fn recv_command(&mut self) -> Option<LegacyTransportCommand> {
         use futures::StreamExt;
 
         let msg = self.router.next().await?;
@@ -84,33 +84,33 @@ mod tests {
 
     #[test]
     fn roundtrip_transport_command_play() {
-        let cmd = TransportCommand::Play;
+        let cmd = LegacyTransportCommand::Play;
         let bytes = rmp_serde::to_vec(&cmd).unwrap();
-        let decoded: TransportCommand = rmp_serde::from_slice(&bytes).unwrap();
+        let decoded: LegacyTransportCommand = rmp_serde::from_slice(&bytes).unwrap();
         assert_eq!(cmd, decoded);
     }
 
     #[test]
     fn roundtrip_transport_command_stop() {
-        let cmd = TransportCommand::Stop;
+        let cmd = LegacyTransportCommand::Stop;
         let bytes = rmp_serde::to_vec(&cmd).unwrap();
-        let decoded: TransportCommand = rmp_serde::from_slice(&bytes).unwrap();
+        let decoded: LegacyTransportCommand = rmp_serde::from_slice(&bytes).unwrap();
         assert_eq!(cmd, decoded);
     }
 
     #[test]
     fn roundtrip_transport_command_set_bpm() {
-        let cmd = TransportCommand::SetBpm(140.0);
+        let cmd = LegacyTransportCommand::SetBpm(140.0);
         let bytes = rmp_serde::to_vec(&cmd).unwrap();
-        let decoded: TransportCommand = rmp_serde::from_slice(&bytes).unwrap();
+        let decoded: LegacyTransportCommand = rmp_serde::from_slice(&bytes).unwrap();
         assert_eq!(cmd, decoded);
     }
 
     #[test]
     fn roundtrip_transport_command_load_midi() {
-        let cmd = TransportCommand::LoadMidi("/tmp/test.mid".into());
+        let cmd = LegacyTransportCommand::LoadMidi("/tmp/test.mid".into());
         let bytes = rmp_serde::to_vec(&cmd).unwrap();
-        let decoded: TransportCommand = rmp_serde::from_slice(&bytes).unwrap();
+        let decoded: LegacyTransportCommand = rmp_serde::from_slice(&bytes).unwrap();
         assert_eq!(cmd, decoded);
     }
 

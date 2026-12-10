@@ -19,7 +19,7 @@ use crate::midi::serial::load::{MidiPayload, load_midi};
 use crate::midi::types::{MidiPortDirection, MidiPortInfo};
 use crate::transport::clock::{Clock, ClockArgs};
 use crate::transport::diag::DiagEvent;
-use crate::transport::state::{MidiEvent, TransportCommand, TransportState};
+use crate::transport::state::{MidiEvent, LegacyTransportCommand, TransportState};
 use crate::transport::timeline::TimelineEvent;
 use crate::transport::update::TransportStatus;
 use crate::transport::update::{
@@ -448,41 +448,41 @@ impl Conductor {
 
     /// Dispatch a `TransportCommand` to the appropriate handler.
     #[tracing::instrument(skip(self), fields(cmd = ?cmd))]
-    async fn handle_command(&mut self, cmd: TransportCommand) {
+    async fn handle_command(&mut self, cmd: LegacyTransportCommand) {
         debug!(?cmd, "handle_command");
         match cmd {
             // ── Transport ─────────────────────────────────────────
-            TransportCommand::Play => self.cmd_transp_play().await,
-            TransportCommand::Stop => self.cmd_transp_stop().await,
-            TransportCommand::SetBpm(bpm) => self.cmd_transp_set_bpm(bpm).await,
-            TransportCommand::Seek(pos) => self.cmd_transp_seek(pos).await,
-            TransportCommand::QueueEvent(event) => self.cmd_transp_queue_event(event).await,
-            TransportCommand::Record { start, path } => self.cmd_transp_record(start, path).await,
-            TransportCommand::SetAutosavePath(path) => {
+            LegacyTransportCommand::Play => self.cmd_transp_play().await,
+            LegacyTransportCommand::Stop => self.cmd_transp_stop().await,
+            LegacyTransportCommand::SetBpm(bpm) => self.cmd_transp_set_bpm(bpm).await,
+            LegacyTransportCommand::Seek(pos) => self.cmd_transp_seek(pos).await,
+            LegacyTransportCommand::QueueEvent(event) => self.cmd_transp_queue_event(event).await,
+            LegacyTransportCommand::Record { start, path } => self.cmd_transp_record(start, path).await,
+            LegacyTransportCommand::SetAutosavePath(path) => {
                 self.cmd_transp_set_autosave_path(path).await
             }
 
             // ── MIDI ──────────────────────────────────────────────
-            TransportCommand::LoadMidi(path) => self.cmd_midi_load(path, LoadFormat::Mid).await,
-            TransportCommand::LoadMudl(path) => self.cmd_midi_load(path, LoadFormat::Mudl).await,
-            TransportCommand::Save(path) => self.cmd_midi_save(path).await,
-            TransportCommand::Monitor { path } => self.cmd_midi_monitor(path).await,
-            TransportCommand::Listen { path } => self.cmd_midi_listen(path).await,
-            TransportCommand::Ignore => self.cmd_midi_ignore().await,
-            TransportCommand::Receive { count, timeout } => {
+            LegacyTransportCommand::LoadMidi(path) => self.cmd_midi_load(path, LoadFormat::Mid).await,
+            LegacyTransportCommand::LoadMudl(path) => self.cmd_midi_load(path, LoadFormat::Mudl).await,
+            LegacyTransportCommand::Save(path) => self.cmd_midi_save(path).await,
+            LegacyTransportCommand::Monitor { path } => self.cmd_midi_monitor(path).await,
+            LegacyTransportCommand::Listen { path } => self.cmd_midi_listen(path).await,
+            LegacyTransportCommand::Ignore => self.cmd_midi_ignore().await,
+            LegacyTransportCommand::Receive { count, timeout } => {
                 self.cmd_midi_receive(count, timeout).await
             }
-            TransportCommand::SendMessage(bytes) => self.cmd_midi_send(bytes).await,
-            TransportCommand::MidiPortGet => self.cmd_midi_port_get().await,
-            TransportCommand::MidiOutputPort(selector) => self.cmd_midi_port_output(selector).await,
-            TransportCommand::MidiInputPort(selector) => self.cmd_midi_port_input(selector).await,
-            TransportCommand::MidiDevices => self.cmd_midi_devices().await,
+            LegacyTransportCommand::SendMessage(bytes) => self.cmd_midi_send(bytes).await,
+            LegacyTransportCommand::MidiPortGet => self.cmd_midi_port_get().await,
+            LegacyTransportCommand::MidiOutputPort(selector) => self.cmd_midi_port_output(selector).await,
+            LegacyTransportCommand::MidiInputPort(selector) => self.cmd_midi_port_input(selector).await,
+            LegacyTransportCommand::MidiDevices => self.cmd_midi_devices().await,
 
             // ── Audio ─────────────────────────────────────────────
-            TransportCommand::AudioHost(name) => self.cmd_audio_host(name).await,
-            TransportCommand::AudioDevice(name) => self.cmd_audio_device(name).await,
-            TransportCommand::AudioDevices => self.cmd_audio_devices().await,
-            TransportCommand::AudioHosts => self.cmd_audio_hosts().await,
+            LegacyTransportCommand::AudioHost(name) => self.cmd_audio_host(name).await,
+            LegacyTransportCommand::AudioDevice(name) => self.cmd_audio_device(name).await,
+            LegacyTransportCommand::AudioDevices => self.cmd_audio_devices().await,
+            LegacyTransportCommand::AudioHosts => self.cmd_audio_hosts().await,
         }
     }
 
@@ -1520,7 +1520,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
 
-        conductor.handle_command(TransportCommand::Play).await;
+        conductor.handle_command(LegacyTransportCommand::Play).await;
         let update = handle.recv().await.unwrap();
         assert_eq!(update, EngineUpdate::Transport(TransportUpdate::Started));
         assert!(conductor.op.clock.is_some());
@@ -1537,9 +1537,9 @@ mod tests {
     async fn stop_emits_transport_stopped() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
-        conductor.handle_command(TransportCommand::Play).await;
+        conductor.handle_command(LegacyTransportCommand::Play).await;
         let _ = handle.recv().await.unwrap();
-        conductor.handle_command(TransportCommand::Stop).await;
+        conductor.handle_command(LegacyTransportCommand::Stop).await;
         let update = handle.recv().await.unwrap();
         assert_eq!(update, EngineUpdate::Transport(TransportUpdate::Stopped));
         assert!(conductor.op.clock.is_none());
@@ -1555,9 +1555,9 @@ mod tests {
     #[tokio::test]
     async fn double_play_is_noop() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
-        conductor.handle_command(TransportCommand::Play).await;
+        conductor.handle_command(LegacyTransportCommand::Play).await;
         let clock_ptr = conductor.op.clock.as_ref().map(|c| c as *const _);
-        conductor.handle_command(TransportCommand::Play).await;
+        conductor.handle_command(LegacyTransportCommand::Play).await;
         assert_eq!(
             clock_ptr,
             conductor.op.clock.as_ref().map(|c| c as *const _)
@@ -1569,7 +1569,7 @@ mod tests {
     async fn set_bpm_updates_state() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(TransportCommand::SetBpm(140.0))
+            .handle_command(LegacyTransportCommand::SetBpm(140.0))
             .await;
         assert!((conductor.state.bpm() - 140.0).abs() < 0.001);
     }
@@ -1579,7 +1579,7 @@ mod tests {
     async fn seek_updates_playhead() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(TransportCommand::Seek(88_200))
+            .handle_command(LegacyTransportCommand::Seek(88_200))
             .await;
         assert_eq!(
             conductor
@@ -1595,7 +1595,7 @@ mod tests {
     async fn queue_event_uses_live_bpm() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(TransportCommand::SetBpm(60.0))
+            .handle_command(LegacyTransportCommand::SetBpm(60.0))
             .await;
         conductor.queue_event(MidiEvent {
             beat: 1.0,
@@ -1723,7 +1723,7 @@ mod tests {
             .store(999_999, std::sync::atomic::Ordering::Release);
 
         conductor
-            .handle_command(TransportCommand::LoadMidi(path))
+            .handle_command(LegacyTransportCommand::LoadMidi(path))
             .await;
 
         assert_eq!(
@@ -1746,7 +1746,7 @@ mod tests {
             "/../../tests/fixtures/test.mid"
         ));
         conductor
-            .handle_command(TransportCommand::LoadMidi(path))
+            .handle_command(LegacyTransportCommand::LoadMidi(path))
             .await;
         assert!(!conductor.timeline.read().unwrap().is_empty());
         let update = handle.recv().await.unwrap();
@@ -1759,7 +1759,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(TransportCommand::MidiDevices)
+            .handle_command(LegacyTransportCommand::MidiDevices)
             .await;
         let update = handle.recv().await.unwrap();
         assert!(matches!(
@@ -1774,7 +1774,7 @@ mod tests {
     //     let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
     //     let mut handle = conductor.subscribe();
     //     conductor
-    //         .handle_command(TransportCommand::MidiPortGet)
+    //         .handle_command(LegacyTransportCommand::MidiPortGet)
     //         .await;
     //     let update = handle.recv().await.unwrap();
     //     assert_eq!(update, EngineUpdate::Midi(MidiUpdate::ActivePort(None)));
@@ -1788,7 +1788,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(TransportCommand::MidiPortGet)
+            .handle_command(LegacyTransportCommand::MidiPortGet)
             .await;
         let update = handle.recv().await.unwrap();
         assert_eq!(
@@ -1807,7 +1807,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(TransportCommand::MidiOutputPort(Some(
+            .handle_command(LegacyTransportCommand::MidiOutputPort(Some(
                 "nonexistent-port-xyz".into(),
             )))
             .await;
@@ -1822,7 +1822,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(TransportCommand::SendMessage(vec![0x90, 60, 100]))
+            .handle_command(LegacyTransportCommand::SendMessage(vec![0x90, 60, 100]))
             .await;
         let update = handle.recv().await.unwrap();
         assert!(matches!(update, EngineUpdate::Midi(MidiUpdate::Error(_))));
@@ -1834,7 +1834,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(TransportCommand::SendMessage(vec![0x90, 60, 100, 0]))
+            .handle_command(LegacyTransportCommand::SendMessage(vec![0x90, 60, 100, 0]))
             .await;
         let update = handle.recv().await.unwrap();
         assert!(matches!(update, EngineUpdate::Midi(MidiUpdate::Error(_))));
@@ -1855,7 +1855,7 @@ mod tests {
     async fn ignore_with_no_input_is_noop() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
-        conductor.handle_command(TransportCommand::Ignore).await;
+        conductor.handle_command(LegacyTransportCommand::Ignore).await;
         // Emits ActivePort(None) even when already off.
         let update = handle.recv().await.unwrap();
         assert_eq!(update, EngineUpdate::Midi(MidiUpdate::ActivePort(None)));
@@ -1868,7 +1868,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(TransportCommand::Record {
+            .handle_command(LegacyTransportCommand::Record {
                 start: false,
                 path: None,
             })
@@ -1883,7 +1883,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let path = PathBuf::from("/tmp/test-autosave.mudl");
         conductor
-            .handle_command(TransportCommand::SetAutosavePath(path.clone()))
+            .handle_command(LegacyTransportCommand::SetAutosavePath(path.clone()))
             .await;
         assert_eq!(conductor.op.pre_roll.next_autosave_path(), path);
     }
@@ -1895,7 +1895,7 @@ mod tests {
 
         // No real ports available in test environment — selector is rejected.
         conductor
-            .handle_command(TransportCommand::MidiInputPort(Some("Test Port".into())))
+            .handle_command(LegacyTransportCommand::MidiInputPort(Some("Test Port".into())))
             .await;
         assert_eq!(conductor.state.config.midi_input_port(), None);
     }
@@ -1966,12 +1966,12 @@ mod tests {
 
     // ── Receive mode ─────────────────────────────────────────────────────────────
 
-    // 8.4.1 — TransportCommand::Receive sets input_mode to Receive
+    // 8.4.1 — LegacyTransportCommand::Receive sets input_mode to Receive
     #[tokio::test]
     async fn receive_command_sets_input_mode() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(TransportCommand::Receive {
+            .handle_command(LegacyTransportCommand::Receive {
                 count: Some(4),
                 timeout: Some(std::time::Duration::from_secs(2)),
             })
@@ -1991,7 +1991,7 @@ mod tests {
     async fn receive_mode_does_not_activate_pre_roll() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(TransportCommand::Receive {
+            .handle_command(LegacyTransportCommand::Receive {
                 count: Some(1),
                 timeout: None,
             })
@@ -2132,7 +2132,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         // No output port open — expect an Error update, not a length rejection
         conductor
-            .handle_command(TransportCommand::SendMessage(vec![
+            .handle_command(LegacyTransportCommand::SendMessage(vec![
                 0xF0, 0x41, 0x10, 0x42, 0x12, 0xF7,
             ]))
             .await;
@@ -2145,7 +2145,7 @@ mod tests {
     async fn send_raw_message_rejects_empty() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(TransportCommand::SendMessage(vec![]))
+            .handle_command(LegacyTransportCommand::SendMessage(vec![]))
             .await;
         // Should emit MidiUpdate::Error, not panic
     }

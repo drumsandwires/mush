@@ -234,7 +234,7 @@ impl TransportState {
 /// Serialisable via MessagePack for ZMQ transport.
 /// Sent directly via mpsc for in-process frontends.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum TransportCommand {
+pub enum LegacyTransportCommand {
     // ── Transport ─────────────────────────────────────────────────
     Play,
     Stop,
