@@ -19,6 +19,7 @@ shadow-rs      = { workspace = true }
 tracing     = { workspace = true } 
 mush-core   = { workspace = true }
 mush-tracing = { workspace = true }
+log-alsa       = { workspace = true }
 
 [build-dependencies]
 shadow-rs = { workspace = true }

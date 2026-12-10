@@ -16,6 +16,9 @@ fn main() -> anyhow::Result<()> {
     );
     tracing::debug!(version = version::long(), "full version");
 
+    #[cfg(target_os = "linux")]
+    log_alsa::set_error_handler();
+
     let rt = tokio::runtime::Runtime::new()?;
     let rt_handle = rt.handle().clone();
 

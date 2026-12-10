@@ -4,14 +4,15 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-clap            = { workspace = true }
-shlex           = { workspace = true }
+clap           = { workspace = true }
+shlex          = { workspace = true }
 mush-core      = { workspace = true, features = ["reedline-shell"] }
 tokio          = { workspace = true }
 reedline       = { workspace = true }
 shadow-rs      = { workspace = true }
 tracing        = {workspace = true }
-mush-tracing = { workspace = true }
+mush-tracing   = { workspace = true }
+log-alsa       = { workspace = true }
 
 [build-dependencies]
 shadow-rs = { workspace = true }

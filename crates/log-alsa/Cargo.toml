@@ -1,0 +1,11 @@
+[package]
+name = "log-alsa"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+log = "0.4.27"
+alsa-sys = "0.4" 
+
+[build-dependencies]
+cc = "1.2.17"
