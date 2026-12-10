@@ -11,8 +11,8 @@ use crossbeam::queue::ArrayQueue;
 use thiserror::Error;
 use tracing::{debug, error, warn};
 
-use crate::audio::diag::DiagEvent;
-use crate::audio::timeline::TimelineEvent;
+use crate::transport::diag::DiagEvent;
+use crate::transport::timeline::TimelineEvent;
 use crate::transport::update::AudioUpdate;
 
 /// Number of frames per software clock tick.
@@ -205,7 +205,7 @@ impl Clock {
                 // because some platforms require the thread to be
                 // running before priority can be set.
                 if !rt_elevated {
-                    crate::audio::rt_priority::elevate_current_thread();
+                    crate::transport::rt_priority::elevate_current_thread();
                     rt_elevated = true;
                 }
 
@@ -388,7 +388,7 @@ pub fn dispatch_events<P>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audio::timeline::TimelineEvent;
+    use crate::transport::timeline::TimelineEvent;
     use crossbeam::queue::ArrayQueue;
     use std::sync::atomic::AtomicUsize;
 

@@ -9,9 +9,6 @@ use tokio::sync::mpsc;
 use tokio::time::{self, Duration};
 use tracing::{debug, info, warn};
 
-use crate::audio::clock::{Clock, ClockArgs};
-use crate::audio::diag::DiagEvent;
-use crate::audio::timeline::TimelineEvent;
 use crate::midi::engine::DesktopMidiOutput;
 use crate::midi::enumerate::enumerate_devices;
 use crate::midi::enumerate::list_midi_ports;
@@ -20,7 +17,10 @@ use crate::midi::output::MidiOutput;
 use crate::midi::preroll::PreRoll;
 use crate::midi::serial::load::{MidiPayload, load_midi};
 use crate::midi::types::{MidiPortDirection, MidiPortInfo};
+use crate::transport::clock::{Clock, ClockArgs};
+use crate::transport::diag::DiagEvent;
 use crate::transport::state::{MidiEvent, TransportCommand, TransportState};
+use crate::transport::timeline::TimelineEvent;
 use crate::transport::update::TransportStatus;
 use crate::transport::update::{
     AudioUpdate, EngineUpdate, FileUpdate, MidiUpdate, TransportUpdate,
