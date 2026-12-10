@@ -31,7 +31,7 @@ use futures::StreamExt;
 use std::io::{Write, stdout};
 
 use crate::{
-    transport::TransportCommand,
+    transport::LegacyTransportCommand,
     transport::update::{EngineUpdate, MidiUpdate, TransportStatus, TransportUpdate},
     ux::zmq_client::ZmqClient,
 };
@@ -92,8 +92,8 @@ pub struct LiveViewConfig {
     pub initial_view: View,
 
     /// Command sent to the conductor when the user exits the TUI.
-    /// Typically `TransportCommand::Stop`.
-    pub stop_command: TransportCommand,
+    /// Typically `LegacyTransportCommand::Stop`.
+    pub stop_command: LegacyTransportCommand,
 
     /// Whether to show transport state (playing/recording, BPM) in the
     /// header. Set `true` for play and record, `false` for monitor-only.

@@ -10,7 +10,9 @@ pub mod version;
 pub mod test_utils;
 
 // Stable re-exports — remove once downstream crates updated to new paths
+pub use transport::state::{LegacyTransportCommand, MidiEvent};
 pub use transport::state::{MidiEvent, TransportCommand};
+pub use transport::update::{self, AudioUpdate, EngineUpdate, MidiUpdate};
 pub use transport::update::{self, AudioUpdate, EngineUpdate, MidiUpdate};
 pub use ux::addrs;
 pub use ux::format::format_update;

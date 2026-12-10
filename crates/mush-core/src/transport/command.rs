@@ -2,10 +2,22 @@
 /// Each variant owns the command for exactly one engine.
 #[derive(Debug, Clone)]
 pub enum Command {
+    Transport(TransportCommand),
     Midi(MidiCommand),
     Audio(AudioCommand),
     File(FileCommand),
     Ux(UxCommand),
+}
+
+/// Commands handled by the Transport engine.
+/// The Transport engine is the single RT boundary — it owns the clock,
+/// BPM, playhead, and tick bus.
+#[derive(Debug, Clone)]
+pub enum TransportCommand {
+    Play,
+    Stop,
+    Seek(u64),
+    SetBpm(f64),
 }
 
 /// Commands handled by the MIDI engine.
@@ -16,13 +28,26 @@ pub enum MidiCommand {
     PortGetOut,
     PortGetIn,
     PortList,
-    Play,
-    Record,
-    Receive,
+    /// Queue a single MIDI event from a Nushell pipeline.
+    QueueEvent(crate::transport::state::MidiEvent),
     /// Raw MIDI wire bytes. Replaced by Send(MidiMessage) when
     /// mush-core::midi::types::MidiMessage is defined — see #134.
     Send(Vec<u8>),
-    Monitor,
+    Record {
+        start: bool,
+        path: Option<std::path::PathBuf>,
+    },
+    Receive {
+        count: Option<usize>,
+        timeout: Option<std::time::Duration>,
+    },
+    Monitor {
+        path: Option<std::path::PathBuf>,
+    },
+    Listen {
+        path: Option<std::path::PathBuf>,
+    },
+    Ignore,
     Stop,
 }
 
@@ -35,9 +60,6 @@ pub enum AudioCommand {
     HostSet(String),
     HostGet,
     HostList,
-    Play,
-    Record,
-    Stop,
 }
 
 /// Commands handled by the File engine.
