@@ -6,15 +6,15 @@ use std::path::Path;
 // ── helpers ──────────────────────────────────────────────────────────────────
 
 fn mish() -> Command {
-    Command::new("../target/debug/mish")
+    Command::new("../target/release/mish")
 }
 
 fn mash() -> Command {
-    Command::new("../target/debug/mash")
+    Command::new("../target/release/mash")
 }
 
 fn mush() -> Command {
-    Command::new("../target/debug/mush")
+    Command::new("../target/release/mush")
 }
 
 fn fixture(name: &str) -> String {
@@ -287,7 +287,7 @@ fn test_mi_record_scale() -> Result<(), Box<dyn std::error::Error>> {
     // Wire VirMIDI 1-1 OUT -> VirMIDI 1-0 IN
     Command::new("aconnect").args(["21:0", "20:0"]).status()?;
 
-    let mut child = Command::new("../target/debug/mish")
+    let mut child = Command::new("../target/release/mish")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -369,7 +369,7 @@ fn test_mu_record_scale() -> Result<(), Box<dyn std::error::Error>> {
     // Wire VirMIDI 1-1 OUT -> VirMIDI 1-0 IN
     Command::new("aconnect").args(["21:0", "20:0"]).status()?;
 
-    let mut child = Command::new("../target/debug/mush")
+    let mut child = Command::new("../target/release/mush")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -611,11 +611,11 @@ fn test_mush_banner() {
 
 #[test]
 fn test_mash_cmd_devices() {
-    assert_cmd::Command::new("../target/debug/mash")
+    assert_cmd::Command::new("../target/release/mash")
         .write_stdin("devices\nquit\n")
         .assert()
         .success()
         // .stderr(pstr::contains("ALSA lib"))
-        .stderr(pstr::contains("Host:"))
+        .stdout(pstr::contains("Host:"))
         .stdout(pstr::contains("Bye!"));
 }

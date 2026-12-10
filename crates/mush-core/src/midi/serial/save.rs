@@ -24,8 +24,8 @@ use midly::{
 };
 use tracing::debug;
 
-use crate::audio::timeline::TimelineEvent;
 use crate::midi::serial::load::MidiPayload;
+use crate::transport::timeline::TimelineEvent;
 
 /// Save the timeline to `path`.
 ///

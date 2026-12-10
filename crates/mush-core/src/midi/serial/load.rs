@@ -1,5 +1,5 @@
-use crate::audio::timeline::TimelineEvent;
 use crate::midi::types::MidiLoadError;
+use crate::transport::timeline::TimelineEvent;
 use midly::{MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
 use mush_midi_codec::constants::{
     DEFAULT_US_PER_BEAT, MICROS_PER_MINUTE, PITCH_BEND_CENTER, STATUS_CONTROL_CHANGE,
