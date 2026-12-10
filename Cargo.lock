@@ -2225,6 +2225,7 @@ dependencies = [
  "futures",
  "kdl",
  "libc",
+ "log-alsa",
  "midir",
  "midly",
  "mudld",
@@ -2253,6 +2254,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "console-subscriber",
+ "log-alsa",
  "mush-core",
  "mush-midi-codec",
  "mush-tracing",
@@ -2668,6 +2670,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "console-subscriber",
+ "log-alsa",
  "mush-core",
  "mush-tracing",
  "nu-plugin",

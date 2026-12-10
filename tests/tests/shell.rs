@@ -615,7 +615,7 @@ fn test_mash_cmd_devices() {
         .write_stdin("devices\nquit\n")
         .assert()
         .success()
-        .stderr(pstr::contains("ALSA lib"))
-        .stdout(pstr::contains("Host:"))
+        // .stderr(pstr::contains("ALSA lib"))
+        .stderr(pstr::contains("Host:"))
         .stdout(pstr::contains("Bye!"));
 }

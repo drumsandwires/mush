@@ -3,6 +3,7 @@ mod repl;
 mod version;
 
 use clap::{CommandFactory, Parser};
+#[cfg(target_os = "linux")]
 use log_alsa;
 use mush_core::shell::Shell;
 use mush_core::zmq_client::ZmqClient;

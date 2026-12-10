@@ -3,6 +3,8 @@ mod repl;
 mod version;
 
 use clap::{CommandFactory, Parser};
+#[cfg(target_os = "linux")]
+use log_alsa;
 use mush_core::shell::Shell;
 use mush_core::zmq_client::ZmqClient;
 use mush_core::{Response, addrs};
@@ -70,6 +72,9 @@ async fn main() {
 
     tracing::info!(shell = app_name, version = version::compact(), "starting");
     tracing::debug!(version = version::long(), "full version");
+
+    #[cfg(target_os = "linux")]
+    log_alsa::set_error_handler();
 
     mush_core::shell::run(MushShell, addrs::CMD_INPROC, addrs::PUB_INPROC, 44_100)
         .await
