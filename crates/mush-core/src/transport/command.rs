@@ -48,7 +48,7 @@ pub enum MidiCommand {
         path: Option<std::path::PathBuf>,
     },
     Ignore,
-    Stop,
+    SetAutosavePath(std::path::PathBuf),
 }
 
 /// Commands handled by the Audio engine.
@@ -64,13 +64,12 @@ pub enum AudioCommand {
 
 /// Commands handled by the File engine.
 /// Load and save cross MIDI and audio — File owns the format boundary.
-/// The MIDI engine never touches files directly.
+/// Format is determined by file extension — see `save_timeline`.
 #[derive(Debug, Clone)]
 pub enum FileCommand {
     LoadMidi(std::path::PathBuf),
     LoadMudl(std::path::PathBuf),
-    SaveMidi(std::path::PathBuf),
-    SaveMudl(std::path::PathBuf),
+    Save(std::path::PathBuf),
 }
 
 /// Commands handled by the Ux engine.
