@@ -41,7 +41,7 @@ impl ZmqTransport {
 
         Ok(Self { router, pub_socket })
     }
-    /// Receive the next `LegacyTransportCommand` from any connected shell.
+    /// Receive the next `Command` from any connected shell.
     ///
     /// Suspends until a message arrives — does not block the thread.
     /// Returns `None` if the socket is closed or the message cannot

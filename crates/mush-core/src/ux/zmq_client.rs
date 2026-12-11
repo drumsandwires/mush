@@ -21,7 +21,7 @@ impl ZmqClient {
         Ok(Self { dealer, subscribe })
     }
 
-    /// Send a `LegacyTransportCommand` to the `EngineMonitor`.
+    /// Send a `Command` to the engine.
     pub async fn send_command(&mut self, cmd: &Command) -> Result<(), String> {
         let payload = rmp_serde::to_vec(cmd).map_err(|e| e.to_string())?;
         self.dealer

@@ -16,7 +16,7 @@ pub use ux::format::format_update;
 pub use ux::shell::Shell;
 pub use ux::subscription::{self, SubscriptionHandle};
 pub use ux::zmq_client::{self, ZmqClient, ZmqSubscriber};
-pub use transport::state::{MidiEvent, LegacyTransportCommand};
+pub use transport::state::MidiEvent;
 pub use transport::update::{self, AudioUpdate, EngineUpdate, MidiUpdate};
 
 // Module-level re-exports for downstream path compatibility

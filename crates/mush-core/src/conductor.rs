@@ -1996,7 +1996,7 @@ mod tests {
 
     // ── Receive mode ─────────────────────────────────────────────────────────────
 
-    // 8.4.1 — LegacyTransportCommand::Receive sets input_mode to Receive
+    // 8.4.1 — MidiCommand::Receive sets input_mode to Receive
     #[tokio::test]
     async fn receive_command_sets_input_mode() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
