@@ -1,6 +1,6 @@
 /// Top-level command envelope routed by the Conductor.
 /// Each variant owns the command for exactly one engine.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Command {
     Transport(TransportCommand),
     Midi(MidiCommand),
@@ -12,7 +12,7 @@ pub enum Command {
 /// Commands handled by the Transport engine.
 /// The Transport engine is the single RT boundary — it owns the clock,
 /// BPM, playhead, and tick bus.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum TransportCommand {
     Play,
     Stop,
@@ -21,7 +21,7 @@ pub enum TransportCommand {
 }
 
 /// Commands handled by the MIDI engine.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum MidiCommand {
     PortSetOut(String),
     PortSetIn(String),
@@ -52,7 +52,7 @@ pub enum MidiCommand {
 }
 
 /// Commands handled by the Audio engine.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum AudioCommand {
     DeviceSet(String),
     DeviceGet,
@@ -65,7 +65,7 @@ pub enum AudioCommand {
 /// Commands handled by the File engine.
 /// Load and save cross MIDI and audio — File owns the format boundary.
 /// Format is determined by file extension — see `save_timeline`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum FileCommand {
     LoadMidi(std::path::PathBuf),
     LoadMudl(std::path::PathBuf),
@@ -73,7 +73,7 @@ pub enum FileCommand {
 }
 
 /// Commands handled by the Ux engine.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum UxCommand {
     Subscribe,
     Unsubscribe,

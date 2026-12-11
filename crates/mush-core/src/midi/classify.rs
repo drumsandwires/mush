@@ -27,7 +27,7 @@ use mush_midi_codec::constants::{
 /// # Examples
 ///
 /// ```
-/// use mush_core::midi_classify::message_type;
+/// use mush_core::midi::classify::message_type;
 ///
 /// assert_eq!(message_type(&[0x90, 0x3C, 0x64]), "NoteOn");
 /// assert_eq!(message_type(&[0xF0, 0x41, 0xF7]), "SysEx");

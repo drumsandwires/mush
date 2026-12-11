@@ -19,8 +19,8 @@ nu-plugin-test-support = "0.116"  # match your nu-plugin version exactly
 nu-protocol = { workspace = true }
 tokio = { workspace = true }
 anyhow    = { workspace = true }
-kdl   = "6.7.1"
-midir = "0.11.0"
+kdl   =  { workspace = true } 
+midir = { workspace = true }
 
 [dev-dependencies.mash-shell]
 path = "../crates/mash-shell"

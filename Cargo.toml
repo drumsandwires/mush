@@ -25,7 +25,6 @@ reedline           = { version = "0.52", features = ["external_printer"] }
 nu-plugin          = "0.116"
 nu-protocol        = "0.116"
 thiserror          = "2"
-enum-iterator      = "2"
 cpal               = "0.18"
 midir              = "0.11"
 tokio              = { version = "1", features = ["full"] }
@@ -41,10 +40,10 @@ shadow-rs          = "1"
 tracing            = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 anyhow             = "1"
-wmidi              = "4"
 tracing-appender   = "0.2"
 dirs               = "6"
-crossterm = { version = "0.28", default-features = false, features = ["events", "event-stream"] }
+crossterm          = { version = "0.28", default-features = false, features = ["events", "event-stream"] }
+kdl                = "6.7.1"
 
 # repo fetches
 console-subscriber = { git = "https://github.com/tokio-rs/console", package = "console-subscriber", rev = "b59758e5a6effe3a9df3ec84a2f28d319d178234" }

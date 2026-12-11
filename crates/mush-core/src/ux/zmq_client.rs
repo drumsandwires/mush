@@ -1,4 +1,4 @@
-use crate::transport::LegacyTransportCommand;
+use crate::transport::Command;
 use crate::transport::update::EngineUpdate;
 use futures::{SinkExt, StreamExt};
 use tmq::{Context, dealer, subscribe};
@@ -22,7 +22,7 @@ impl ZmqClient {
     }
 
     /// Send a `LegacyTransportCommand` to the `EngineMonitor`.
-    pub async fn send_command(&mut self, cmd: &LegacyTransportCommand) -> Result<(), String> {
+    pub async fn send_command(&mut self, cmd: &Command) -> Result<(), String> {
         let payload = rmp_serde::to_vec(cmd).map_err(|e| e.to_string())?;
         self.dealer
             .send(vec![vec![], payload])
