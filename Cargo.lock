@@ -2211,7 +2211,6 @@ dependencies = [
  "reedline",
  "rmp-serde",
  "serde",
- "shadow-rs 1.7.1",
  "tempfile",
  "thiserror 2.0.21",
  "tmq",

@@ -7,6 +7,10 @@ use std::sync::{
 };
 use std::thread;
 
+use crate::transport::command::MidiCommand;
+use crate::transport::update::EngineUpdate;
+use tokio::sync::{broadcast, mpsc};
+
 use crate::midi::display::list_enumerated_devices;
 use crate::midi::enumerate::enumerate_devices;
 use crate::midi::output::MidiOutput;
@@ -28,16 +32,46 @@ pub enum MidiResponse {
 /// MIDI command evaluator.
 /// Pure domain logic — no string parsing, no clap, no shlex, no REPL types.
 /// Each frontend (REPL, nushell plugin, GUI) calls methods directly.
-#[derive(Default)]
 pub struct MidiEngine {
     /// Refreshable cache of enumerated MIDI devices.
     /// None = unpopulated or invalidated; Some = ready to serve.
     devices_cache: RwLock<Option<Result<Vec<MidiPortInfo>, String>>>,
+    inbox: mpsc::Receiver<MidiCommand>,
+    #[allow(dead_code)]
+    outbox: broadcast::Sender<EngineUpdate>,
 }
 
 impl MidiEngine {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Construct the CSP inbox/outbox and return the Conductor-side tx handles.
+    /// The sync `new()` constructor remains for existing callers.
+    pub fn create() -> (
+        Self,
+        mpsc::Sender<MidiCommand>,
+        broadcast::Sender<EngineUpdate>,
+    ) {
+        let (cmd_tx, cmd_rx) = mpsc::channel(64);
+        let (update_tx, _) = broadcast::channel(256);
+        let engine = Self {
+            devices_cache: RwLock::new(None),
+            inbox: cmd_rx,
+            outbox: update_tx.clone(),
+        };
+        (engine, cmd_tx, update_tx)
+    }
+
+    /// CSP run loop — populated during step 7.
+    pub async fn run(mut self) {
+        tracing::debug!("MidiEngine started");
+        while let Some(cmd) = self.inbox.recv().await {
+            tracing::debug!(?cmd, "MidiEngine received command");
+            // TODO(#134 step 7): dispatch to handlers
+            let _ = cmd;
+        }
+        tracing::debug!("MidiEngine inbox closed — shutting down");
     }
 
     /// Invalidates the devices cache so the next call to `devices()`
@@ -118,6 +152,12 @@ impl MidiEngine {
                 None => MidiResponse::Output("no MIDI devices found".to_string()),
             },
         }
+    }
+}
+
+impl Default for MidiEngine {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
