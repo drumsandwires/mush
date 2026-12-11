@@ -168,7 +168,7 @@ Conductor — that is a shell-layer concern for post-MVP.
 1. ✅ Module layout matches proposed structure
 2. ✅ `Command` enum and per-engine command types defined
 3. ✅ Engine interfaces (inbox/outbox types) defined in code
-4. ⬜ Timeline bus representation finalised
+4. ✅ Timeline bus representation finalised
 5. ⬜ RT boundary contract enforced by type (not just convention)
 6. ⬜ Transport engine extracted end-to-end as proof of concept
 7. ⬜ MIDI engine extracted
