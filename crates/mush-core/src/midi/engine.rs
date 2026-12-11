@@ -1,4 +1,3 @@
-use crossbeam::queue::ArrayQueue;
 use midir::MidiOutput as MidirOutput;
 use std::path::Path;
 use std::sync::{
@@ -16,6 +15,7 @@ use crate::midi::enumerate::enumerate_devices;
 use crate::midi::output::MidiOutput;
 use crate::midi::types::MidiPortInfo;
 use crate::transport::diag::DiagEvent;
+use crate::transport::rt::{RtQueue, RtSender};
 use crate::transport::rt_priority;
 use crate::transport::update::MidiUpdate;
 
@@ -237,9 +237,9 @@ impl MidiEngineRt {
     /// Dropping it detaches the thread; the `running` flag stops it.
     pub fn spawn<O: MidiOutput>(
         output: O,
-        queue: Arc<ArrayQueue<[u8; 3]>>,
-        status_tx: tokio::sync::mpsc::Sender<MidiUpdate>,
-        diag_queue: Arc<ArrayQueue<DiagEvent>>, // ← new
+        queue: RtQueue<[u8; 3]>,
+        status_tx: RtSender<MidiUpdate>,
+        diag_queue: RtQueue<DiagEvent>,
         running: Arc<AtomicBool>,
     ) -> thread::JoinHandle<()> {
         thread::Builder::new()
@@ -253,9 +253,9 @@ impl MidiEngineRt {
 
     fn run_loop<O: MidiOutput>(
         mut output: O,
-        queue: Arc<ArrayQueue<[u8; 3]>>,
-        status_tx: tokio::sync::mpsc::Sender<MidiUpdate>,
-        diag_queue: Arc<ArrayQueue<DiagEvent>>, // ← new
+        queue: RtQueue<[u8; 3]>,
+        status_tx: RtSender<MidiUpdate>,
+        diag_queue: RtQueue<DiagEvent>, // ← new
         running: Arc<AtomicBool>,
     ) {
         while running.load(Ordering::Acquire) {

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use std::sync::Arc;
 
-use crossbeam_queue::ArrayQueue;
+// use crossbeam_queue::ArrayQueue;
 use midir::MidiOutput as MidirOutput;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
@@ -22,6 +22,7 @@ use crate::transport::command::{
     AudioCommand, Command, FileCommand, MidiCommand, TransportCommand,
 };
 use crate::transport::diag::DiagEvent;
+use crate::transport::rt::{RtQueue, RtSender};
 use crate::transport::state::{MidiEvent, TransportState};
 use crate::transport::timeline::MidiPayload;
 use crate::transport::timeline::TimelineEvent;
@@ -47,6 +48,8 @@ const CHANNEL_CAPACITY: usize = 64;
 ///
 /// TODO: make this configurable via `ConductorConfig` post-MVP.
 const MIDI_QUEUE_CAPACITY: usize = 1024;
+
+const DIAG_QUEUE_CAPACITY: usize = 256;
 
 /// Capacity of the MIDI input event channel.
 /// The midir callback fires on its own thread; this channel
@@ -221,13 +224,13 @@ pub struct Conductor {
 
     /// Lock-free queue of raw MIDI bytes for the RT audio callback.
     #[allow(dead_code)]
-    midi_queue: Arc<ArrayQueue<[u8; 3]>>,
+    midi_queue: RtQueue<[u8; 3]>,
 
     /// Lock-free ring buffer for RT diagnostic events.
-    diag_queue: Arc<ArrayQueue<DiagEvent>>,
+    diag_queue: RtQueue<DiagEvent>,
 
     /// Outgoing MIDI events awaiting `EventDispatched` emission.
-    dispatched_queue: Arc<ArrayQueue<[u8; 3]>>,
+    dispatched_queue: RtQueue<[u8; 3]>,
 
     // ── Operational state ─────────────────────────────────────────
     /// All mutable state used exclusively by command handlers.
@@ -261,7 +264,7 @@ impl Conductor {
     ) -> Result<
         (
             Self,
-            Arc<ArrayQueue<[u8; 3]>>,
+            RtQueue<[u8; 3]>,
             mpsc::Sender<TransportUpdate>,
             mpsc::Sender<AudioUpdate>,
             mpsc::Sender<MidiUpdate>,
@@ -276,8 +279,8 @@ impl Conductor {
         let (midi_tx, midi_rx) = mpsc::channel(CHANNEL_CAPACITY);
         let (input_tx, input_rx) = mpsc::channel(INPUT_CHANNEL_CAPACITY);
 
-        let midi_queue = Arc::new(ArrayQueue::new(MIDI_QUEUE_CAPACITY));
-        let diag_queue = Arc::new(ArrayQueue::<DiagEvent>::new(256));
+        let midi_queue = RtQueue::new(MIDI_QUEUE_CAPACITY);
+        let diag_queue = RtQueue::new(DIAG_QUEUE_CAPACITY);
 
         let conductor = Self {
             ctx,
@@ -291,9 +294,9 @@ impl Conductor {
             shutdown: false,
             state: TransportState::new(INITIAL_BPM),
             timeline: Arc::new(std::sync::RwLock::new(Vec::new())),
-            midi_queue: Arc::clone(&midi_queue),
-            diag_queue: Arc::clone(&diag_queue),
-            dispatched_queue: Arc::new(ArrayQueue::new(1024)),
+            midi_queue: midi_queue.clone(),
+            diag_queue: diag_queue.clone(),
+            dispatched_queue: RtQueue::new(1024),
             op: ConductorState::new(sample_rate, input_tx, input_rx),
         };
 
@@ -971,9 +974,9 @@ impl Conductor {
             is_playing: Arc::clone(&self.state.is_playing),
             next_event_idx: Arc::clone(&self.state.next_event_idx),
             timeline: Arc::clone(&self.timeline),
-            midi_queue: Arc::clone(&self.midi_queue),
-            diag_queue: Arc::clone(&self.diag_queue),
-            status_tx: self.audio_tx.clone(),
+            midi_queue: self.midi_queue.clone(),
+            diag_queue: self.diag_queue.clone(),
+            status_tx: RtSender::new(self.audio_tx.clone()),
             sample_rate: self.op.sample_rate,
             extract_midi: extract_midi_payload,
             host_name: self.state.config.audio_host(),

@@ -7,11 +7,11 @@ use std::time::{Duration, Instant};
 
 use cpal::StreamConfig;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use crossbeam::queue::ArrayQueue;
 use thiserror::Error;
 use tracing::{debug, error, warn};
 
 use crate::transport::diag::DiagEvent;
+use crate::transport::rt::{RtQueue, RtSender};
 use crate::transport::timeline::TimelineEvent;
 use crate::transport::update::AudioUpdate;
 
@@ -59,9 +59,9 @@ where
     pub is_playing: Arc<AtomicBool>,
     pub next_event_idx: Arc<AtomicUsize>,
     pub timeline: Arc<RwLock<Vec<TimelineEvent<P>>>>,
-    pub midi_queue: Arc<ArrayQueue<[u8; 3]>>,
-    pub status_tx: tokio::sync::mpsc::Sender<AudioUpdate>,
-    pub diag_queue: Arc<ArrayQueue<DiagEvent>>,
+    pub midi_queue: RtQueue<[u8; 3]>,
+    pub status_tx: RtSender<AudioUpdate>,
+    pub diag_queue: RtQueue<DiagEvent>,
     pub sample_rate: u32,
     /// Extracts raw MIDI bytes from a payload.
     /// Returns `None` for non-MIDI payloads (e.g. `TempoChange`).
@@ -110,8 +110,8 @@ impl Clock {
             is_playing: Arc::clone(&args.is_playing),
             next_event_idx: Arc::clone(&args.next_event_idx),
             timeline: Arc::clone(&args.timeline),
-            midi_queue: Arc::clone(&args.midi_queue),
-            diag_queue: Arc::clone(&args.diag_queue),
+            midi_queue: args.midi_queue.clone(),
+            diag_queue: args.diag_queue.clone(),
             status_tx: args.status_tx.clone(),
             sample_rate: args.sample_rate,
             extract_midi: args.extract_midi,
@@ -358,10 +358,10 @@ impl Drop for Clock {
 pub fn dispatch_events<P>(
     timeline: &[TimelineEvent<P>],
     next_event_idx: &AtomicUsize,
-    midi_queue: &ArrayQueue<[u8; 3]>,
+    midi_queue: &RtQueue<[u8; 3]>,
     frame_end: u64,
     extract_midi: fn(&P) -> Option<[u8; 3]>,
-    diag_queue: &ArrayQueue<DiagEvent>, // ← new
+    diag_queue: &RtQueue<DiagEvent>,
 ) where
     P: Clone + Send + Sync + 'static,
 {
