@@ -17,15 +17,14 @@
 
 use std::path::Path;
 
+use crate::transport::timeline::MidiPayload;
+use crate::transport::timeline::TimelineEvent;
 use anyhow::{Context, bail};
 use midly::{
     Format, Header, MetaMessage, MidiMessage, Smf, Timing, Track, TrackEvent, TrackEventKind,
     num::{u4, u7, u15, u24, u28},
 };
 use tracing::debug;
-
-use crate::midi::serial::load::MidiPayload;
-use crate::transport::timeline::TimelineEvent;
 
 /// Save the timeline to `path`.
 ///

@@ -10,3 +10,4 @@ pub use command::{AudioCommand, Command, FileCommand, MidiCommand, TransportComm
 pub use state::{HasSamplePos, MidiEvent, TransportState};
 pub use update::{AudioUpdate, EngineUpdate, MidiUpdate, TransportStatus};
 pub mod engine;
+pub use timeline::MidiPayload;

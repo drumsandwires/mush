@@ -15,7 +15,7 @@ use crate::midi::enumerate::list_midi_ports;
 use crate::midi::input::{InputEvent, MidiInputHandle};
 use crate::midi::output::MidiOutput;
 use crate::midi::preroll::PreRoll;
-use crate::midi::serial::load::{MidiPayload, load_midi};
+use crate::midi::serial::load::load_midi;
 use crate::midi::types::{MidiPortDirection, MidiPortInfo};
 use crate::transport::clock::{Clock, ClockArgs};
 use crate::transport::command::{
@@ -23,6 +23,7 @@ use crate::transport::command::{
 };
 use crate::transport::diag::DiagEvent;
 use crate::transport::state::{MidiEvent, TransportState};
+use crate::transport::timeline::MidiPayload;
 use crate::transport::timeline::TimelineEvent;
 use crate::transport::update::TransportStatus;
 use crate::transport::update::{
