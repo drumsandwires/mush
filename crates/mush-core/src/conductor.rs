@@ -22,7 +22,7 @@ use crate::transport::command::{
     AudioCommand, Command, FileCommand, MidiCommand, TransportCommand,
 };
 use crate::transport::diag::DiagEvent;
-use crate::transport::state::{LegacyTransportCommand, MidiEvent, TransportState};
+use crate::transport::state::{MidiEvent, TransportState};
 use crate::transport::timeline::TimelineEvent;
 use crate::transport::update::TransportStatus;
 use crate::transport::update::{
@@ -344,7 +344,7 @@ impl Conductor {
             tokio::select! {
                 cmd = self.transport.recv_command() => {
                     match cmd {
-                        Some(cmd) => self.handle_command(Conductor::translate(cmd)).await,
+                        Some(cmd) => self.handle_command(cmd).await,
                         None      => break,
                     }
                 }
@@ -446,67 +446,6 @@ impl Conductor {
                 vel,
             }))
             .await;
-        }
-    }
-
-    /// Translate a `LegacyTransportCommand` from the ZMQ wire format
-    /// into the per-engine `Command` envelope.
-    /// This is the single translation point — remove when the wire
-    /// format is migrated to `Command` directly.
-    fn translate(cmd: LegacyTransportCommand) -> Command {
-        use crate::transport::command::{
-            AudioCommand, Command, FileCommand, MidiCommand, TransportCommand,
-        };
-        match cmd {
-            // ── Transport ─────────────────────────────────────────
-            LegacyTransportCommand::Play => Command::Transport(TransportCommand::Play),
-            LegacyTransportCommand::Stop => Command::Transport(TransportCommand::Stop),
-            LegacyTransportCommand::SetBpm(bpm) => {
-                Command::Transport(TransportCommand::SetBpm(bpm))
-            }
-            LegacyTransportCommand::Seek(pos) => Command::Transport(TransportCommand::Seek(pos)),
-
-            // ── MIDI ──────────────────────────────────────────────
-            LegacyTransportCommand::QueueEvent(e) => Command::Midi(MidiCommand::QueueEvent(e)),
-            LegacyTransportCommand::SendMessage(b) => Command::Midi(MidiCommand::Send(b)),
-
-            LegacyTransportCommand::Record { start, path } => {
-                Command::Midi(MidiCommand::Record { start, path })
-            }
-            LegacyTransportCommand::Receive { count, timeout } => {
-                Command::Midi(MidiCommand::Receive { count, timeout })
-            }
-            LegacyTransportCommand::Monitor { path } => {
-                Command::Midi(MidiCommand::Monitor { path })
-            }
-            LegacyTransportCommand::Listen { path } => Command::Midi(MidiCommand::Listen { path }),
-            LegacyTransportCommand::Ignore => Command::Midi(MidiCommand::Ignore),
-            LegacyTransportCommand::SetAutosavePath(p) => {
-                Command::Midi(MidiCommand::SetAutosavePath(p))
-            }
-            LegacyTransportCommand::MidiPortGet => Command::Midi(MidiCommand::PortGetOut),
-            LegacyTransportCommand::MidiOutputPort(Some(s)) => {
-                Command::Midi(MidiCommand::PortSetOut(s))
-            }
-            LegacyTransportCommand::MidiOutputPort(None) => Command::Midi(MidiCommand::PortGetOut),
-            LegacyTransportCommand::MidiInputPort(Some(s)) => {
-                Command::Midi(MidiCommand::PortSetIn(s))
-            }
-            LegacyTransportCommand::MidiInputPort(None) => Command::Midi(MidiCommand::PortGetIn),
-            LegacyTransportCommand::MidiDevices => Command::Midi(MidiCommand::PortList),
-
-            // ── File ──────────────────────────────────────────────
-            LegacyTransportCommand::LoadMidi(p) => Command::File(FileCommand::LoadMidi(p)),
-            LegacyTransportCommand::LoadMudl(p) => Command::File(FileCommand::LoadMudl(p)),
-            LegacyTransportCommand::Save(p) => Command::File(FileCommand::Save(p)),
-
-            // ── Audio ─────────────────────────────────────────────
-            LegacyTransportCommand::AudioHost(Some(n)) => Command::Audio(AudioCommand::HostSet(n)),
-        LegacyTransportCommand::AudioHost(None) => Command::Audio(AudioCommand::HostGet),
-            LegacyTransportCommand::AudioDevice(Some(n)) => Command::Audio(AudioCommand::DeviceSet(n)),
-        LegacyTransportCommand::AudioDevice(None) => Command::Audio(AudioCommand::DeviceGet),
-            LegacyTransportCommand::AudioDevices => Command::Audio(AudioCommand::DeviceList),
-            LegacyTransportCommand::AudioHosts => Command::Audio(AudioCommand::HostList),
         }
     }
 
@@ -1600,7 +1539,7 @@ mod tests {
         let mut handle = conductor.subscribe();
 
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::Play))
+            .handle_command(Command::Transport(TransportCommand::Play))
             .await;
         let update = handle.recv().await.unwrap();
         assert_eq!(update, EngineUpdate::Transport(TransportUpdate::Started));
@@ -1619,11 +1558,11 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::Play))
+            .handle_command(Command::Transport(TransportCommand::Play))
             .await;
         let _ = handle.recv().await.unwrap();
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::Stop))
+            .handle_command(Command::Transport(TransportCommand::Stop))
             .await;
         let update = handle.recv().await.unwrap();
         assert_eq!(update, EngineUpdate::Transport(TransportUpdate::Stopped));
@@ -1641,11 +1580,11 @@ mod tests {
     async fn double_play_is_noop() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::Play))
+            .handle_command(Command::Transport(TransportCommand::Play))
             .await;
         let clock_ptr = conductor.op.clock.as_ref().map(|c| c as *const _);
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::Play))
+            .handle_command(Command::Transport(TransportCommand::Play))
             .await;
         assert_eq!(
             clock_ptr,
@@ -1658,7 +1597,7 @@ mod tests {
     async fn set_bpm_updates_state() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::SetBpm(140.0)))
+            .handle_command(Command::Transport(TransportCommand::SetBpm(140.0)))
             .await;
         assert!((conductor.state.bpm() - 140.0).abs() < 0.001);
     }
@@ -1668,7 +1607,7 @@ mod tests {
     async fn seek_updates_playhead() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::Seek(88_200)))
+            .handle_command(Command::Transport(TransportCommand::Seek(88_200)))
             .await;
         assert_eq!(
             conductor
@@ -1684,7 +1623,7 @@ mod tests {
     async fn queue_event_uses_live_bpm() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::SetBpm(60.0)))
+            .handle_command(Command::Transport(TransportCommand::SetBpm(60.0)))
             .await;
         conductor.queue_event(MidiEvent {
             beat: 1.0,
@@ -1812,7 +1751,7 @@ mod tests {
             .store(999_999, std::sync::atomic::Ordering::Release);
 
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::LoadMidi(path)))
+            .handle_command(Command::File(FileCommand::LoadMidi(path)))
             .await;
 
         assert_eq!(
@@ -1835,7 +1774,7 @@ mod tests {
             "/../../tests/fixtures/test.mid"
         ));
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::LoadMidi(path)))
+            .handle_command(Command::File(FileCommand::LoadMidi(path)))
             .await;
         assert!(!conductor.timeline.read().unwrap().is_empty());
         let update = handle.recv().await.unwrap();
@@ -1848,7 +1787,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::MidiDevices))
+            .handle_command(Command::Midi(MidiCommand::PortList))
             .await;
         let update = handle.recv().await.unwrap();
         assert!(matches!(
@@ -1863,7 +1802,7 @@ mod tests {
     //     let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
     //     let mut handle = conductor.subscribe();
     //     conductor
-    //         .handle_command(Conductor::translate(LegacyTransportCommand::MidiPortGet))
+    //         .handle_command(Command::Midi(MidiCommand::PortGetOut))
     //         .await;
     //     let update = handle.recv().await.unwrap();
     //     assert_eq!(update, EngineUpdate::Midi(MidiUpdate::ActivePort(None)));
@@ -1877,7 +1816,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::MidiPortGet))
+            .handle_command(Command::Midi(MidiCommand::PortGetOut))
             .await;
         let update = handle.recv().await.unwrap();
         assert_eq!(
@@ -1896,9 +1835,9 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(Conductor::translate(
-                LegacyTransportCommand::MidiOutputPort(Some("nonexistent-port-xyz".into())),
-            ))
+            .handle_command(Command::Midi(MidiCommand::PortSetOut(
+                "nonexistent-port-xyz".into(),
+            )))
             .await;
         let update = handle.recv().await.unwrap();
         assert!(matches!(update, EngineUpdate::Midi(MidiUpdate::Error(_))));
@@ -1911,9 +1850,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::SendMessage(
-                vec![0x90, 60, 100],
-            )))
+            .handle_command(Command::Midi(MidiCommand::Send(vec![0x90, 60, 100])))
             .await;
         let update = handle.recv().await.unwrap();
         assert!(matches!(update, EngineUpdate::Midi(MidiUpdate::Error(_))));
@@ -1925,9 +1862,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::SendMessage(
-                vec![0x90, 60, 100, 0],
-            )))
+            .handle_command(Command::Midi(MidiCommand::Send(vec![0x90, 60, 100, 0])))
             .await;
         let update = handle.recv().await.unwrap();
         assert!(matches!(update, EngineUpdate::Midi(MidiUpdate::Error(_))));
@@ -1949,7 +1884,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::Ignore))
+            .handle_command(Command::Midi(MidiCommand::Ignore))
             .await;
         // Emits ActivePort(None) even when already off.
         let update = handle.recv().await.unwrap();
@@ -1963,7 +1898,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::Record {
+            .handle_command(Command::Midi(MidiCommand::Record {
                 start: false,
                 path: None,
             }))
@@ -1978,9 +1913,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let path = PathBuf::from("/tmp/test-autosave.mudl");
         conductor
-            .handle_command(Conductor::translate(
-                LegacyTransportCommand::SetAutosavePath(path.clone()),
-            ))
+            .handle_command(Command::Midi(MidiCommand::SetAutosavePath(path.clone())))
             .await;
         assert_eq!(conductor.op.pre_roll.next_autosave_path(), path);
     }
@@ -1992,9 +1925,7 @@ mod tests {
 
         // No real ports available in test environment — selector is rejected.
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::MidiInputPort(
-                Some("Test Port".into()),
-            )))
+            .handle_command(Command::Midi(MidiCommand::PortSetIn("Test Port".into())))
             .await;
         assert_eq!(conductor.state.config.midi_input_port(), None);
     }
@@ -2070,7 +2001,7 @@ mod tests {
     async fn receive_command_sets_input_mode() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::Receive {
+            .handle_command(Command::Midi(MidiCommand::Receive {
                 count: Some(4),
                 timeout: Some(std::time::Duration::from_secs(2)),
             }))
@@ -2090,7 +2021,7 @@ mod tests {
     async fn receive_mode_does_not_activate_pre_roll() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::Receive {
+            .handle_command(Command::Midi(MidiCommand::Receive {
                 count: Some(1),
                 timeout: None,
             }))
@@ -2231,9 +2162,9 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         // No output port open — expect an Error update, not a length rejection
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::SendMessage(
-                vec![0xF0, 0x41, 0x10, 0x42, 0x12, 0xF7],
-            )))
+            .handle_command(Command::Midi(MidiCommand::Send(vec![
+                0xF0, 0x41, 0x10, 0x42, 0x12, 0xF7,
+            ])))
             .await;
         // If we reach here without panic the length guard is gone.
         // The error emitted will be "no MIDI output port selected" — that's correct.
@@ -2244,9 +2175,7 @@ mod tests {
     async fn send_raw_message_rejects_empty() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(Conductor::translate(LegacyTransportCommand::SendMessage(
-                vec![],
-            )))
+            .handle_command(Command::Midi(MidiCommand::Send(vec![])))
             .await;
         // Should emit MidiUpdate::Error, not panic
     }

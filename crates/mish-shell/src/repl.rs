@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 use mush_core::Response;
 use mush_core::midi::classify::message_type;
-use mush_core::transport::TransportCommand;
+use mush_core::transport::{Command, MidiCommand, FileCommand, TransportCommand};
 use mush_core::update::{EngineUpdate, MidiUpdate};
 use mush_core::zmq_client::ZmqClient;
 use mush_tracing::tracing;
@@ -169,37 +169,37 @@ async fn dispatch(client: &mut ZmqClient, command: MishCommand) -> Response {
             }
         }
 
-        MishCommand::Ports => send(client, TransportCommand::MidiDevices).await,
+        MishCommand::Ports => send(client, Command::Midi(MidiCommand::PortList)).await,
 
         MishCommand::Port { direction } => match direction {
-            None => send(client, TransportCommand::MidiPortGet).await,
+            None => send(client, Command::Midi(MidiCommand::PortGetOut)).await,
             Some(PortDirection::In { selector }) => {
-                send(client, TransportCommand::MidiInputPort(selector)).await
+                send(client, Command::Midi(MidiCommand::PortSetIn(selector.unwrap_or_default()))).await
             }
             Some(PortDirection::Out { selector }) => {
-                send(client, TransportCommand::MidiOutputPort(selector)).await
+                send(client, Command::Midi(MidiCommand::PortSetOut(selector.unwrap_or_default()))).await
             }
         },
 
         MishCommand::Load { path } => {
             let cmd = match path.extension().and_then(|e| e.to_str()) {
-                Some("mudl") => TransportCommand::LoadMudl(path),
-                _ => TransportCommand::LoadMidi(path),
+                Some("mudl") => Command::File(FileCommand::LoadMudl(path)),
+                _ => Command::File(FileCommand::LoadMidi(path)),
             };
             send(client, cmd).await
         }
 
-        MishCommand::Save { path } => send(client, TransportCommand::Save(path)).await,
+        MishCommand::Save { path } => send(client, Command::File(FileCommand::Save(path))).await,
 
         MishCommand::Play { monitor } => {
-            let resp = send(client, TransportCommand::Play).await;
+            let resp = send(client, Command::Transport(TransportCommand::Play)).await;
             if monitor {
                 handle_live_view(
                     client,
                     "Playback",
                     mush_core::live_view::EventDirection::Out,
                     true,
-                    TransportCommand::Stop,
+                    Command::Transport(TransportCommand::Stop),
                 )
                 .await
             } else {
@@ -207,17 +207,17 @@ async fn dispatch(client: &mut ZmqClient, command: MishCommand) -> Response {
             }
         }
 
-        MishCommand::Stop => send(client, TransportCommand::Stop).await,
+        MishCommand::Stop => send(client, Command::Transport(TransportCommand::Stop)).await,
 
         MishCommand::Record { path, monitor } => {
-            let resp = send(client, TransportCommand::Record { start: true, path }).await;
+            let resp = send(client, Command::Midi(MidiCommand::Record { start: true, path })).await;
             if monitor {
                 handle_live_view(
                     client,
                     "Recording",
                     mush_core::live_view::EventDirection::In,
                     true,
-                    TransportCommand::Stop,
+                    Command::Transport(TransportCommand::Stop),
                 )
                 .await
             } else {
@@ -239,7 +239,7 @@ async fn dispatch(client: &mut ZmqClient, command: MishCommand) -> Response {
             match mush_midi_codec::parse(&joined) {
                 Err(e) => Response::Output(format!("error: {e}")),
                 Ok(bytes) => {
-                    let resp = send(client, TransportCommand::SendMessage(bytes)).await;
+                    let resp = send(client, Command::Midi(MidiCommand::Send(bytes))).await;
                     if receive || count.is_some() || timeout.is_some() {
                         handle_receive(client, count, timeout).await
                     } else {
@@ -251,7 +251,7 @@ async fn dispatch(client: &mut ZmqClient, command: MishCommand) -> Response {
     }
 }
 
-async fn send(client: &mut ZmqClient, cmd: TransportCommand) -> Response {
+async fn send(client: &mut ZmqClient, cmd: Command) -> Response {
     tracing::debug!(?cmd, "send_command called");
     match client.send_command(&cmd).await {
         Ok(()) => {
@@ -274,7 +274,7 @@ async fn send(client: &mut ZmqClient, cmd: TransportCommand) -> Response {
 /// silently until ActiveInputPort or Error arrives, or until timeout.
 async fn handle_monitor(client: &mut ZmqClient, path: Option<PathBuf>) -> Response {
     if let Err(e) = client
-        .send_command(&TransportCommand::Monitor { path })
+        .send_command(&Command::Midi(MidiCommand::Monitor { path }))
         .await
     {
         return Response::Output(format!("error: {e}"));
@@ -307,7 +307,7 @@ async fn handle_monitor(client: &mut ZmqClient, path: Option<PathBuf>) -> Respon
         &port_name,
         mush_core::live_view::EventDirection::In,
         false,
-        TransportCommand::Stop,
+        Command::Transport(TransportCommand::Stop),
     )
     .await
 }
@@ -318,7 +318,7 @@ async fn handle_live_view(
     label: &str,
     direction: mush_core::live_view::EventDirection,
     show_transport: bool,
-    stop_command: TransportCommand,
+    stop_command: Command,
 ) -> Response {
     let config = mush_core::live_view::LiveViewConfig {
         label: label.to_string(),
@@ -346,7 +346,7 @@ async fn handle_receive(
     timeout: Option<std::time::Duration>,
 ) -> Response {
     if let Err(e) = client
-        .send_command(&TransportCommand::Receive { count, timeout })
+        .send_command(&Command::Midi(MidiCommand::Receive { count, timeout }))
         .await
     {
         return Response::Output(format!("error: {e}"));
