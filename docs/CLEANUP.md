@@ -175,4 +175,25 @@ Conductor — that is a shell-layer concern for post-MVP.
 8. ⬜ Audio engine extracted
 9. ⬜ File engine extracted
 10. ⬜ Conductor reduced to topology manager + fan-out
-11. ⬜ Ux engine extracted
+11. ⬜ Ux engine extracted---
+
+## Implementation Notes
+
+### MidiEngine / AudioEngine — struct shape during extraction
+
+`MidiEngine` and `AudioEngine` currently derive or implement `Default` for use
+as synchronous command evaluators. Adding CSP fields (`inbox`, `outbox`) breaks
+`Default` because channel endpoints cannot be default-constructed.
+
+**Decision:** Drop `#[derive(Default)]` and implement `Default` manually,
+delegating to `new()` with stub channel endpoints. This is a step 3 shim —
+the manual `Default` impl is removed in step 7/8 when the sync evaluator
+methods are deleted and the struct is fully CSP.
+
+**Do not** wrap channels in `Option` to preserve `Default` — that adds unwrap
+noise to `run()` and obscures the invariant that a running engine always has
+a live inbox.
+
+**Long-term shape (post step 7/8):**
+`MidiEngineState` (pure data, `Default`) + `MidiEngine` (CSP wrapper, owns
+state + channels). Split deferred until extraction — premature now.
