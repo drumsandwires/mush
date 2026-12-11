@@ -33,7 +33,7 @@ not call each other directly. All coordination is through channels.
    │  - clock        │    │  - .mid     │       │  (sink/view)│
    │  - cpal callback│    │  - .mudl    │       └──────▲──────┘
    │  - RT priority  │    └─────────────┘              │
-   │  - tick bus     │                                 │ EngineUpdate
+   │                                 │ EngineUpdate
    └────────┬────────┘                                 │
             │ tick                                     │
      ┌──────┴──────┐                                   │
@@ -50,8 +50,8 @@ not call each other directly. All coordination is through channels.
 
 ### Transport Engine
 Owns the clock, the cpal callback, RT priority elevation, sample position
-counter, BPM, and the tick bus. No other engine owns time. `Play`, `Stop`,
-`Seek`, and `SetBpm` are handled here.
+counter, BPM. No other engine owns time. `Play`, `Stop`, `Seek`, and `SetBpm`
+are handled here.
 
 This is the single RT boundary in the system. All RT rules apply to the
 Transport engine thread only.
@@ -104,9 +104,10 @@ Audio Engine     ──▶ ├──▶
 File Engine      ──▶ ╯
 ```
 
-The Transport engine also has a **tick bus** — a separate
-`broadcast::Sender<Tick>` that the MIDI and Audio engines subscribe to.
-This is not routed through the Conductor.
+The RT→MIDI path uses `crossbeam::ArrayQueue<MidiEvent>` — lock-free,
+allocation-free, nanosecond latency. The Clock pushes events; `MidiEngineRt`
+pops them. A broadcast tick bus was considered and rejected: async wakeup
+jitter (~1ms) is unacceptable for a MIDI sequencer targeting sub-100µs accuracy.
 
 ---
 
@@ -117,7 +118,7 @@ following rules apply to the Transport engine thread:
 
 - **No allocation** on the hot path (no `Vec`, `String`, `Box`).
 - **No blocking** — no mutex locks, no file I/O, no syscalls except
-  `write` to the audio buffer and the tick bus.
+  `write` to the audio buffer and the `ArrayQueue`.
 - **No `unwrap`** on the hot path — errors are sent back via the outbox
   as `EngineUpdate::Error`.
 - Channel sends on the hot path use `try_send` — a full inbox is an
