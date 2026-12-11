@@ -1,3 +1,7 @@
+use crate::transport::command::AudioCommand;
+use crate::transport::update::EngineUpdate;
+use tokio::sync::{broadcast, mpsc};
+
 use crate::audio::display::list_hosts_and_devices;
 use crate::audio::enumerate::enumerate_hosts_and_devices;
 use crate::audio::types::{AudioDeviceError, AudioSystemInfo};
@@ -21,13 +25,42 @@ pub struct AudioEngine {
     /// Refreshable cache of enumerated audio devices.
     /// None = unpopulated or invalidated; Some = ready.
     devices_cache: RwLock<Option<AudioSystemInfo>>,
+    inbox: mpsc::Receiver<AudioCommand>,
+    #[allow(dead_code)]
+    outbox: broadcast::Sender<EngineUpdate>,
 }
 
 impl AudioEngine {
     pub fn new() -> Self {
-        Self {
+        Self::default()
+    }
+
+    /// Construct the CSP inbox/outbox and return the Conductor-side tx handles.
+    /// The sync `new()` constructor remains for existing callers.
+    pub fn create() -> (
+        Self,
+        mpsc::Sender<AudioCommand>,
+        broadcast::Sender<EngineUpdate>,
+    ) {
+        let (cmd_tx, cmd_rx) = mpsc::channel(64);
+        let (update_tx, _) = broadcast::channel(256);
+        let engine = Self {
             devices_cache: RwLock::new(None),
+            inbox: cmd_rx,
+            outbox: update_tx.clone(),
+        };
+        (engine, cmd_tx, update_tx)
+    }
+
+    /// CSP run loop — populated during step 7.
+    pub async fn run(mut self) {
+        tracing::debug!("AudioEngine started");
+        while let Some(cmd) = self.inbox.recv().await {
+            tracing::debug!(?cmd, "AudioEngine received command");
+            // TODO(#134 step 7): dispatch to handlers
+            let _ = cmd;
         }
+        tracing::debug!("AudioEngine inbox closed — shutting down");
     }
 
     /// Invalidates the devices cache so the next call to `devices()`

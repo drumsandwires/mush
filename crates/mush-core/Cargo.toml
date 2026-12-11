@@ -27,7 +27,7 @@ midly = { workspace = true }
 cpal = { workspace = true }
 kdl = { workspace = true }
 midir = { workspace = true }
-shadow-rs = { workspace = true }
+# shadow-rs = { workspace = true }
 crossterm       = { workspace = true, optional = true }
 
 [dev-dependencies]
