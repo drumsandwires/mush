@@ -417,8 +417,8 @@ mod tests {
     }
 
     /// Returns a fresh diag queue sized for test use.
-    fn diag() -> ArrayQueue<DiagEvent> {
-        ArrayQueue::new(16)
+    fn diag() -> RtQueue<DiagEvent> {
+        RtQueue::new(16)
     }
 
     /// Events whose `sample_pos` is strictly less than `frame_end` must
@@ -433,7 +433,7 @@ mod tests {
             (44_100, TestPayload::Midi([0x80, 60, 0])),
         ]);
         let idx = AtomicUsize::new(0);
-        let queue = ArrayQueue::new(16);
+        let queue = RtQueue::new(16);
         let diag = diag();
 
         dispatch_events(&timeline, &idx, &queue, 44_100, extract, &diag);
@@ -454,7 +454,7 @@ mod tests {
             (1, TestPayload::Midi([0x90, 64, 80])),
         ]);
         let idx = AtomicUsize::new(0);
-        let queue = ArrayQueue::new(16);
+        let queue = RtQueue::new(16);
         let diag = diag();
 
         dispatch_events(&timeline, &idx, &queue, 100, extract, &diag);
@@ -471,7 +471,7 @@ mod tests {
     fn does_not_dispatch_events_at_or_after_frame_end() {
         let timeline = make_timeline(vec![(512, TestPayload::Midi([0x90, 60, 100]))]);
         let idx = AtomicUsize::new(0);
-        let queue = ArrayQueue::new(16);
+        let queue = RtQueue::new(16);
         let diag = diag();
 
         dispatch_events(&timeline, &idx, &queue, 512, extract, &diag);
@@ -486,7 +486,7 @@ mod tests {
     fn empty_timeline_does_not_panic() {
         let timeline: Vec<TimelineEvent<TestPayload>> = vec![];
         let idx = AtomicUsize::new(0);
-        let queue = ArrayQueue::new(16);
+        let queue = RtQueue::new(16);
         let diag = diag();
 
         dispatch_events(&timeline, &idx, &queue, 44_100, extract, &diag);

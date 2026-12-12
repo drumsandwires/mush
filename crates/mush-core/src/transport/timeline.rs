@@ -48,6 +48,18 @@ where
     }
 }
 
+/// Extract raw MIDI bytes from a `MidiPayload`.
+///
+/// Passed as a function pointer to `ClockArgs::extract_midi`.
+/// Returns `None` for non-MIDI payloads (e.g. `TempoChange`).
+/// Zero-cost, stateless, safe to call from the RT path.
+pub(crate) fn extract_midi_payload(p: &MidiPayload) -> Option<[u8; 3]> {
+    match p {
+        MidiPayload::Midi(bytes) => Some(*bytes),
+        MidiPayload::TempoChange(_) => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

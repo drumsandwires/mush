@@ -32,7 +32,13 @@ pub struct AudioEngine {
 
 impl AudioEngine {
     pub fn new() -> Self {
-        Self::default()
+        let (_cmd_tx, cmd_rx) = mpsc::channel(64);
+        let (update_tx, _) = broadcast::channel(256);
+        Self {
+            devices_cache: RwLock::new(None),
+            inbox: cmd_rx,
+            outbox: update_tx,
+        }
     }
 
     /// Construct the CSP inbox/outbox and return the Conductor-side tx handles.

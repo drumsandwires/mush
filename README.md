@@ -188,6 +188,13 @@ cargo run --bin $shell
 cargo run --bin $shell --features mush-tracing/tokio-console -- --tokio-console --console-port ${port:-6669}
 ```
 
+## buildest
+
+> Build all workspace crates
+
+```sh
+cargo build --workspace --release && cargo nextest run --workspace
+```
 
 ## test
 
@@ -199,13 +206,6 @@ cargo nextest run --package mash-audio-core --profile unit
 cargo nextest run --package tests --profile ci
 ```
 
-## buildest
-
-> Build all workspace crates
-
-```sh
-cargo build --workspace --release && cargo nextest run --workspace
-```
 
 ### test unit
 
@@ -223,6 +223,14 @@ cargo nextest run --package mash-audio-core --profile unit
 ```sh
 cargo build --workspace
 cargo nextest run --package tests --profile ci
+```
+
+### test pkg (package)
+
+> Run tests for a given package
+
+```sh
+cargo nextest run --package ${package}
 ```
 
 ### test shell (shell)

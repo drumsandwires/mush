@@ -50,6 +50,13 @@ impl<T: Send + 'static> RtQueue<T> {
     pub fn pop(&self) -> Option<T> {
         self.0.pop()
     }
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
 }
 
 unsafe impl<T: Send + 'static> RtSafe for RtQueue<T> {}
