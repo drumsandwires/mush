@@ -17,14 +17,13 @@ impl SimplePluginCommand for Play {
     }
 
     fn signature(&self) -> Signature {
-        Signature::build(self.name())
-            .input_output_types(vec![
-                (Type::Nothing, Type::Nothing),
-                (
-                    Type::List(Box::new(Type::Record(vec![].into()))),
-                    Type::Nothing,
-                ),
-            ])
+        Signature::build(self.name()).input_output_types(vec![
+            (Type::Nothing, Type::Nothing),
+            (
+                Type::List(Box::new(Type::Record(vec![].into()))),
+                Type::Nothing,
+            ),
+        ])
     }
 
     fn run(
@@ -101,10 +100,10 @@ fn midi_event_from_value(val: &Value) -> Result<MidiEvent, LabeledError> {
     };
 
     Ok(MidiEvent {
-        beat:     get_f64("beat")?,
-        channel:  get_u8("channel")?,
-        note:     get_u8("note")?,
-        vel:      get_u8("vel")?,
+        beat: get_f64("beat")?,
+        channel: get_u8("channel")?,
+        note: get_u8("note")?,
+        vel: get_u8("vel")?,
         duration: get_f64("duration")?,
     })
 }

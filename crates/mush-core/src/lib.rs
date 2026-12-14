@@ -10,14 +10,14 @@ pub mod version;
 pub mod test_utils;
 
 // Stable re-exports — remove once downstream crates updated to new paths
+pub use transport::state::{MidiEvent, TransportCommand};
+pub use transport::update::{self, AudioUpdate, EngineUpdate, MidiUpdate};
 pub use ux::addrs;
 pub use ux::format::format_update;
 #[cfg(feature = "reedline-shell")]
 pub use ux::shell::Shell;
 pub use ux::subscription::{self, SubscriptionHandle};
 pub use ux::zmq_client::{self, ZmqClient, ZmqSubscriber};
-pub use transport::state::{MidiEvent, TransportCommand};
-pub use transport::update::{self, AudioUpdate, EngineUpdate, MidiUpdate};
 
 // Module-level re-exports for downstream path compatibility
 pub mod format {

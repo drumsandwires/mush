@@ -56,7 +56,10 @@ impl SimplePluginCommand for Device {
         match update {
             Some(EngineUpdate::Audio(AudioUpdate::ActiveDevice(device))) if !is_set => {
                 let mut record = Record::new();
-                record.push("device", Value::string(device.unwrap_or_default(), Span::unknown()));
+                record.push(
+                    "device",
+                    Value::string(device.unwrap_or_default(), Span::unknown()),
+                );
                 tracing::debug!("device: get done");
                 Ok(Value::record(record, Span::unknown()))
             }

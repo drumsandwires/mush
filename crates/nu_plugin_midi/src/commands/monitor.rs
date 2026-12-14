@@ -302,4 +302,3 @@ impl PluginCommand for Monitor {
         }
     }
 }
-

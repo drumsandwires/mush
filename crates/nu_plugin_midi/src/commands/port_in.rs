@@ -13,7 +13,9 @@ pub struct PortIn;
 impl SimplePluginCommand for PortIn {
     type Plugin = MidiPlugin;
 
-    fn name(&self) -> &str { "midi port in" }
+    fn name(&self) -> &str {
+        "midi port in"
+    }
 
     fn description(&self) -> &str {
         "Get or set the active MIDI input port. \
@@ -53,7 +55,8 @@ impl SimplePluginCommand for PortIn {
         // Connect subscriber, send command, and receive response all inside
         // block_on — ZmqSubscriber::connect requires a Tokio reactor context.
         let update = plugin.rt.block_on(async {
-            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC).await
+            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC)
+                .await
                 .map_err(|e| LabeledError::new(e.to_string()))?;
             client
                 .send_command(&TransportCommand::MidiInputPort(selector))
@@ -65,7 +68,10 @@ impl SimplePluginCommand for PortIn {
         match update {
             Some(EngineUpdate::Midi(MidiUpdate::ActiveInputPort(port))) if !is_set => {
                 let mut record = Record::new();
-                record.push("in", Value::string(port.unwrap_or_default(), Span::unknown()));
+                record.push(
+                    "in",
+                    Value::string(port.unwrap_or_default(), Span::unknown()),
+                );
                 tracing::debug!("port in: get done");
                 Ok(Value::record(record, Span::unknown()))
             }

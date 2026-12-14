@@ -71,4 +71,3 @@ impl SimplePluginCommand for Save {
         }
     }
 }
-

@@ -13,15 +13,16 @@ pub struct Port;
 impl SimplePluginCommand for Port {
     type Plugin = MidiPlugin;
 
-    fn name(&self) -> &str { "midi port" }
+    fn name(&self) -> &str {
+        "midi port"
+    }
 
     fn description(&self) -> &str {
         "Show current MIDI port assignments (in and out)"
     }
 
     fn signature(&self) -> Signature {
-        Signature::build(self.name())
-            .input_output_type(Type::Nothing, Type::Record(vec![].into()))
+        Signature::build(self.name()).input_output_type(Type::Nothing, Type::Record(vec![].into()))
     }
 
     fn run(
@@ -40,7 +41,8 @@ impl SimplePluginCommand for Port {
         // Connect subscriber, send command, and receive response all inside
         // block_on — ZmqSubscriber::connect requires a Tokio reactor context.
         let update = plugin.rt.block_on(async {
-            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC).await
+            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC)
+                .await
                 .map_err(|e| LabeledError::new(e.to_string()))?;
             client
                 .send_command(&TransportCommand::MidiPortGet)
@@ -52,8 +54,14 @@ impl SimplePluginCommand for Port {
         match update {
             Some(EngineUpdate::Midi(MidiUpdate::PortAssignments { input, output })) => {
                 let mut record = Record::new();
-                record.push("in",  Value::string(input.unwrap_or_default(),  Span::unknown()));
-                record.push("out", Value::string(output.unwrap_or_default(), Span::unknown()));
+                record.push(
+                    "in",
+                    Value::string(input.unwrap_or_default(), Span::unknown()),
+                );
+                record.push(
+                    "out",
+                    Value::string(output.unwrap_or_default(), Span::unknown()),
+                );
                 tracing::debug!("port: done");
                 Ok(Value::record(record, Span::unknown()))
             }

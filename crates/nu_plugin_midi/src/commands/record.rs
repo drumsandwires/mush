@@ -13,7 +13,9 @@ pub struct Record;
 impl SimplePluginCommand for Record {
     type Plugin = MidiPlugin;
 
-    fn name(&self) -> &str { "midi record" }
+    fn name(&self) -> &str {
+        "midi record"
+    }
 
     fn description(&self) -> &str {
         "Start MIDI recording. \
@@ -51,7 +53,8 @@ impl SimplePluginCommand for Record {
         // Connect subscriber, send command, and loop for confirmation all
         // inside block_on — ZmqSubscriber::connect requires a Tokio reactor.
         plugin.rt.block_on(async {
-            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC).await
+            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC)
+                .await
                 .map_err(|e| LabeledError::new(e.to_string()))?;
             client
                 .send_command(&TransportCommand::Record { start: true, path })
