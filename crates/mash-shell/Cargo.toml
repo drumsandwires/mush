@@ -12,6 +12,8 @@ reedline       = { workspace = true }
 shadow-rs      = { workspace = true }
 tracing        = {workspace = true }
 mush-tracing   = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
 log-alsa       = { workspace = true }
 
 [build-dependencies]

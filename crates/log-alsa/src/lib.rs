@@ -1,3 +1,5 @@
+#![cfg(target_os = "linux")]
+
 use std::sync::Once;
 
 static SET_ERROR_HANDLER_ONCE: Once = Once::new();
@@ -5,7 +7,7 @@ static SET_ERROR_HANDLER_ONCE: Once = Once::new();
 // Once c variadics land with https://github.com/rust-lang/rust/issues/44930
 // the c roundtrip shouldn't be necessary anymore.
 // defined in alsa_error_handler.c
-extern "C" {
+unsafe extern "C" {
     fn alsa_error_handler(
         file: *const ::std::os::raw::c_char,
         line: ::std::os::raw::c_int,
@@ -20,7 +22,7 @@ extern "C" {
 # Safety
 Must be called with a valid char pointer to a zero terminated string in message
 */
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn rust_handle_alsa_error(
     message: *const ::std::os::raw::c_char,
     err: std::ffi::c_int,
