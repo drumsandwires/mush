@@ -5,8 +5,9 @@ retries = 1
 
 [profile.ci]
 test-threads = 1
-fail-fast = true
+fail-fast = false
 retries = 1
+slow-timeout = { period = "30s", terminate-after = 2 }
 
 [profile.unit]
 test-threads = "num-cpus"
