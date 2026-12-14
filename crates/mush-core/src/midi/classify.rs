@@ -8,11 +8,10 @@
 //! no magic numbers.
 
 use mush_midi_codec::constants::{
-    MIDI_STATUS_MASK, STATUS_ACTIVE_SENSING, STATUS_CHANNEL_PRESSURE,
-    STATUS_CONTINUE, STATUS_CONTROL_CHANGE, STATUS_MTC_QUARTER_FRAME,
-    STATUS_NOTE_OFF, STATUS_NOTE_ON, STATUS_PITCH_BEND, STATUS_POLY_PRESSURE,
-    STATUS_PROGRAM_CHANGE, STATUS_SONG_POSITION, STATUS_SONG_SELECT,
-    STATUS_START, STATUS_STOP, STATUS_SYSEX_END, STATUS_SYSEX_START,
+    MIDI_STATUS_MASK, STATUS_ACTIVE_SENSING, STATUS_CHANNEL_PRESSURE, STATUS_CONTINUE,
+    STATUS_CONTROL_CHANGE, STATUS_MTC_QUARTER_FRAME, STATUS_NOTE_OFF, STATUS_NOTE_ON,
+    STATUS_PITCH_BEND, STATUS_POLY_PRESSURE, STATUS_PROGRAM_CHANGE, STATUS_SONG_POSITION,
+    STATUS_SONG_SELECT, STATUS_START, STATUS_STOP, STATUS_SYSEX_END, STATUS_SYSEX_START,
     STATUS_SYSTEM_RESET, STATUS_TIMING_CLOCK, STATUS_TUNE_REQUEST,
 };
 
@@ -27,7 +26,7 @@ use mush_midi_codec::constants::{
 /// # Examples
 ///
 /// ```
-/// use mush_core::midi_classify::message_type;
+/// use mush_core::midi::classify::message_type;
 ///
 /// assert_eq!(message_type(&[0x90, 0x3C, 0x64]), "NoteOn");
 /// assert_eq!(message_type(&[0xF0, 0x41, 0xF7]), "SysEx");
@@ -41,30 +40,30 @@ pub fn message_type(data: &[u8]) -> &'static str {
 
     if status >= STATUS_SYSEX_START {
         match status {
-            s if s == STATUS_SYSEX_START       => "SysEx",
+            s if s == STATUS_SYSEX_START => "SysEx",
             s if s == STATUS_MTC_QUARTER_FRAME => "MTC",
-            s if s == STATUS_SONG_POSITION     => "SongPosition",
-            s if s == STATUS_SONG_SELECT       => "SongSelect",
-            s if s == STATUS_TUNE_REQUEST      => "TuneRequest",
-            s if s == STATUS_SYSEX_END         => "SysExEnd",
-            s if s == STATUS_TIMING_CLOCK      => "Clock",
-            s if s == STATUS_START             => "Start",
-            s if s == STATUS_CONTINUE          => "Continue",
-            s if s == STATUS_STOP              => "Stop",
-            s if s == STATUS_ACTIVE_SENSING    => "ActiveSensing",
-            s if s == STATUS_SYSTEM_RESET      => "SystemReset",
-            _                                  => "Unknown",
+            s if s == STATUS_SONG_POSITION => "SongPosition",
+            s if s == STATUS_SONG_SELECT => "SongSelect",
+            s if s == STATUS_TUNE_REQUEST => "TuneRequest",
+            s if s == STATUS_SYSEX_END => "SysExEnd",
+            s if s == STATUS_TIMING_CLOCK => "Clock",
+            s if s == STATUS_START => "Start",
+            s if s == STATUS_CONTINUE => "Continue",
+            s if s == STATUS_STOP => "Stop",
+            s if s == STATUS_ACTIVE_SENSING => "ActiveSensing",
+            s if s == STATUS_SYSTEM_RESET => "SystemReset",
+            _ => "Unknown",
         }
     } else {
         match status & MIDI_STATUS_MASK {
-            s if s == STATUS_NOTE_OFF         => "NoteOff",
-            s if s == STATUS_NOTE_ON          => "NoteOn",
-            s if s == STATUS_POLY_PRESSURE    => "PolyAftertouch",
-            s if s == STATUS_CONTROL_CHANGE   => "ControlChange",
-            s if s == STATUS_PROGRAM_CHANGE   => "ProgramChange",
+            s if s == STATUS_NOTE_OFF => "NoteOff",
+            s if s == STATUS_NOTE_ON => "NoteOn",
+            s if s == STATUS_POLY_PRESSURE => "PolyAftertouch",
+            s if s == STATUS_CONTROL_CHANGE => "ControlChange",
+            s if s == STATUS_PROGRAM_CHANGE => "ProgramChange",
             s if s == STATUS_CHANNEL_PRESSURE => "ChannelAftertouch",
-            s if s == STATUS_PITCH_BEND       => "PitchBend",
-            _                                 => "Unknown",
+            s if s == STATUS_PITCH_BEND => "PitchBend",
+            _ => "Unknown",
         }
     }
 }
@@ -90,12 +89,12 @@ mod tests {
     #[test]
     fn system_messages() {
         assert_eq!(message_type(&[0xF0, 0x41, 0xF7]), "SysEx");
-        assert_eq!(message_type(&[0xF8]),              "Clock");
-        assert_eq!(message_type(&[0xFA]),              "Start");
-        assert_eq!(message_type(&[0xFB]),              "Continue");
-        assert_eq!(message_type(&[0xFC]),              "Stop");
-        assert_eq!(message_type(&[0xFE]),              "ActiveSensing");
-        assert_eq!(message_type(&[0xFF]),              "SystemReset");
+        assert_eq!(message_type(&[0xF8]), "Clock");
+        assert_eq!(message_type(&[0xFA]), "Start");
+        assert_eq!(message_type(&[0xFB]), "Continue");
+        assert_eq!(message_type(&[0xFC]), "Stop");
+        assert_eq!(message_type(&[0xFE]), "ActiveSensing");
+        assert_eq!(message_type(&[0xFF]), "SystemReset");
     }
 
     #[test]
@@ -110,3 +109,4 @@ mod tests {
         }
     }
 }
+
