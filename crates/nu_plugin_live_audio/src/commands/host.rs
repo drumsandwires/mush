@@ -56,7 +56,10 @@ impl SimplePluginCommand for Host {
         match update {
             Some(EngineUpdate::Audio(AudioUpdate::ActiveHost(host))) if !is_set => {
                 let mut record = Record::new();
-                record.push("host", Value::string(host.unwrap_or_default(), Span::unknown()));
+                record.push(
+                    "host",
+                    Value::string(host.unwrap_or_default(), Span::unknown()),
+                );
                 tracing::debug!("host: get done");
                 Ok(Value::record(record, Span::unknown()))
             }

@@ -35,10 +35,10 @@ pub fn make_midi_record(data: &[u8], timestamp: u64) -> Value {
         span,
     );
 
-    record.push("type",      Value::string(message_type(data), span));
-    record.push("channel",   channel);
-    record.push("data",      data_list);
-    record.push("decoded",   Value::nothing(span));
+    record.push("type", Value::string(message_type(data), span));
+    record.push("channel", channel);
+    record.push("data", data_list);
+    record.push("decoded", Value::nothing(span));
     record.push("timestamp", Value::int(timestamp as i64, span));
 
     Value::record(record, span)

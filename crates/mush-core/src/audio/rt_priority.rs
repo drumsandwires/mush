@@ -28,11 +28,7 @@ mod macos {
         unsafe {
             let mut param: libc::sched_param = std::mem::zeroed();
             param.sched_priority = 47;
-            libc::pthread_setschedparam(
-                libc::pthread_self(),
-                libc::SCHED_RR,
-                &param,
-            );
+            libc::pthread_setschedparam(libc::pthread_self(), libc::SCHED_RR, &param);
         }
     }
 }

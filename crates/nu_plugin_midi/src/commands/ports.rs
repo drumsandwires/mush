@@ -14,18 +14,19 @@ pub struct Ports;
 impl SimplePluginCommand for Ports {
     type Plugin = MidiPlugin;
 
-    fn name(&self) -> &str { "midi ports" }
+    fn name(&self) -> &str {
+        "midi ports"
+    }
 
     fn description(&self) -> &str {
         "List available MIDI input and output ports"
     }
 
     fn signature(&self) -> Signature {
-        Signature::build(self.name())
-            .input_output_type(
-                Type::Nothing,
-                Type::List(Box::new(Type::Record(vec![].into()))),
-            )
+        Signature::build(self.name()).input_output_type(
+            Type::Nothing,
+            Type::List(Box::new(Type::Record(vec![].into()))),
+        )
     }
 
     fn run(
@@ -44,7 +45,8 @@ impl SimplePluginCommand for Ports {
         // Connect subscriber, send command, and receive response all inside
         // block_on — ZmqSubscriber::connect requires a Tokio reactor context.
         let update = plugin.rt.block_on(async {
-            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC).await
+            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC)
+                .await
                 .map_err(|e| LabeledError::new(e.to_string()))?;
             client
                 .send_command(&TransportCommand::MidiDevices)
@@ -59,14 +61,14 @@ impl SimplePluginCommand for Ports {
                     .into_iter()
                     .map(|p| {
                         let direction = match p.direction {
-                            MidiPortDirection::Input  => "input",
+                            MidiPortDirection::Input => "input",
                             MidiPortDirection::Output => "output",
-                            MidiPortDirection::Thru   => "thru",
+                            MidiPortDirection::Thru => "thru",
                         };
                         let mut record = nu_protocol::Record::new();
-                        record.push("index",     Value::int(p.index as i64, Span::unknown()));
-                        record.push("name",      Value::string(p.name,      Span::unknown()));
-                        record.push("direction", Value::string(direction,   Span::unknown()));
+                        record.push("index", Value::int(p.index as i64, Span::unknown()));
+                        record.push("name", Value::string(p.name, Span::unknown()));
+                        record.push("direction", Value::string(direction, Span::unknown()));
                         Value::record(record, Span::unknown())
                     })
                     .collect();

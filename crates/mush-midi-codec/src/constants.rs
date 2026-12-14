@@ -105,4 +105,3 @@ pub const MIDI_CHANNEL_MASK: u8 = 0x0F;
 
 /// Status byte mask — isolates the upper 4 bits of a status byte.
 pub const MIDI_STATUS_MASK: u8 = 0xF0;
-
