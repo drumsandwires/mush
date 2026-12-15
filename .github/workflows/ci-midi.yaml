@@ -3,7 +3,7 @@ name: MIDI experiment (throwaway)
 on:
   workflow_dispatch:
   push:
-    branches: [experiment/ci-virmidi]
+    branches: [experiment/ci-midi]
 
 jobs:
   probe:
