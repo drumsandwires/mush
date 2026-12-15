@@ -268,7 +268,10 @@ fn test_mu_send_invalid_err() {
 // PTY harness such as expectrl. Tracked in #117.
 // Plugin-side also blocked by #116.
 
+#[cfg(target_os = "linux")]
 const VIRMIDI_IN: &str = "Virtual Raw MIDI 1-0:VirMIDI 1-0 20:0";
+
+#[cfg(target_os = "linux")]
 const VIRMIDI_OUT: &str = "Virtual Raw MIDI 1-1:VirMIDI 1-1 21:0";
 
 #[test]
