@@ -279,7 +279,7 @@ fn get_bool(node: &KdlNode, key: &str) -> Option<bool> {
 }
 
 /// First positional (non-property) string argument of a node.
-fn get_str<'a>(node: &'a KdlNode) -> Option<&'a str> {
+fn get_str(node: &KdlNode) -> Option<&str> {
     node.get(0)?.as_string()
 }
 

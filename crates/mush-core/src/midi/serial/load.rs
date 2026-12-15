@@ -85,7 +85,7 @@ fn smf_to_timeline(
     (events, ticks_per_beat)
 }
 
-//// Build a sample-accurate timeline from raw MIDI bytes.
+/// Build a sample-accurate timeline from raw MIDI bytes.
 ///
 /// # Arguments
 /// - `bytes`       — raw contents of a .mid file

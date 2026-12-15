@@ -171,8 +171,7 @@ impl Clock {
         let device = match device_name {
             None => host.default_output_device().ok_or(ClockError::NoDevice)?,
             Some(ref name) => host
-                .output_devices()
-                .map_err(cpal::Error::from)?
+                .output_devices()?
                 .find(|d| {
                     d.description()
                         .map(|desc| desc.name() == name.as_str())
@@ -370,12 +369,11 @@ pub fn dispatch_events<P>(
 
         match timeline.get(idx) {
             Some(event) if event.sample_pos < frame_end => {
-                if let Some(bytes) = extract_midi(&event.payload) {
-                    if midi_queue.push(bytes).is_err() {
+                if let Some(bytes) = extract_midi(&event.payload)
+                    && midi_queue.push(bytes).is_err() {
                         // Prefer dropping to blocking — record for off-RT logging.
                         let _ = diag_queue.push(DiagEvent::MidiQueueFull { frame: frame_end });
                     }
-                }
                 next_event_idx.fetch_add(1, Ordering::Release);
             }
             _ => break,

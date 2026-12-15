@@ -15,8 +15,8 @@ pub fn parse(input: &str) -> Result<Vec<u8>, ParseError> {
     let tokens: Vec<&str> = input.split_whitespace().collect();
 
     // Numeric 3-byte fast path — all three tokens must be valid, in-range bytes.
-    if tokens.len() == 3 {
-        if let (Ok(b0), Ok(b1), Ok(b2)) = (
+    if tokens.len() == 3
+        && let (Ok(b0), Ok(b1), Ok(b2)) = (
             parse_numeric(tokens[0]),
             parse_numeric(tokens[1]),
             parse_numeric(tokens[2]),
@@ -33,7 +33,6 @@ pub fn parse(input: &str) -> Result<Vec<u8>, ParseError> {
                 }
             }
         }
-    }
 
     // #114 — if the first token looks numeric, it can never be a valid status symbol
     if parse_numeric(tokens[0]).is_ok() {

@@ -512,7 +512,7 @@ impl Conductor {
 
     async fn cmd_transp_seek(&mut self, pos: u64) {
         let tl = self.timeline.read().unwrap();
-        self.state.seek(pos, &*tl);
+        self.state.seek(pos, &tl);
         debug!(pos, "Seek");
     }
 
@@ -822,7 +822,7 @@ impl Conductor {
                 let timestamp = event.wall_time.elapsed().as_micros() as u64;
                 *received += 1;
                 let received_so_far = *received;
-                let done = count.map_or(false, |n| received_so_far >= n);
+                let done = count.is_some_and(|n| received_so_far >= n);
 
                 self.emit_all(EngineUpdate::Midi(MidiUpdate::MessageReceived {
                     data,

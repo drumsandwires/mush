@@ -1,6 +1,5 @@
 pub use tracing;
 
-use dirs;
 use std::path::PathBuf;
 use tracing::Level;
 use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt, util::SubscriberInitExt};
@@ -71,7 +70,9 @@ pub fn init(config: TracingConfig) -> Option<tracing_appender::non_blocking::Wor
     let stderr_layer = fmt::layer().compact().with_writer(std::io::stderr);
 
     // ── File layer ────────────────────────────────────────────────────────────
-    let guard = if let Some(path) = config.log_file {
+    
+
+    if let Some(path) = config.log_file {
         let dir = path.parent().unwrap_or_else(|| std::path::Path::new("."));
         let filename = path.file_name().expect("log file path has no filename");
         let appender = tracing_appender::rolling::never(dir, filename);
@@ -119,7 +120,5 @@ pub fn init(config: TracingConfig) -> Option<tracing_appender::non_blocking::Wor
 
         registry.init();
         None
-    };
-
-    guard
+    }
 }
