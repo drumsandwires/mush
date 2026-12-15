@@ -1,0 +1,29 @@
+name: MIDI experiment (throwaway)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [experiment/ci-virmidi]
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Kernel and module availability
+        run: |
+          uname -r
+          modinfo snd-seq || echo "no snd-seq module"
+          modinfo snd-virmidi || echo "no snd-virmidi module"
+
+      - name: Try installing extra modules
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y linux-modules-extra-$(uname -r) alsa-utils || echo "extra modules not available"
+
+      - name: Load modules
+        run: |
+          sudo modprobe snd-seq || echo "snd-seq failed"
+          sudo modprobe snd-virmidi midi_devs=1 || echo "snd-virmidi failed"
+          ls -l /dev/snd/ || true
+          aconnect -l || true
