@@ -44,7 +44,7 @@ jobs:
       - uses: taiki-e/install-action@nextest                              # 9.2.3
       - run: cargo nextest run --workspace --profile ci                   # 9.2.4
         #TODO(#158):  Remove c-o-e when nextest is it's bestest
-        continue-on-error: true
+        # continue-on-error: true
       - run: cargo test --workspace --doc
 
   plantuml:                                                               # 9.2.11
