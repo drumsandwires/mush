@@ -247,7 +247,7 @@ const SCALE_NOTES: &[u8] = &[60, 62, 64, 65, 67, 69, 71, 72];
 const SCALE_VEL: u8 = 100;
 
 #[test]
-#[ignore = "conductor port state not persisting across plugin eval calls — ST-TODO"]
+#[ignore = "needs ALSA sequencer; no snd-seq on CI runners. TODO(#160): mock backend"]
 #[cfg(target_os = "linux")]
 fn test_nu_midi_record_scale() -> Result<(), Box<dyn std::error::Error>> {
     use kdl::KdlDocument;

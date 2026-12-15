@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  pull_request:            # any target branch, so stacked PRs are checked too
+  push:
+    branches: [develop]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "--cfg tokio_unstable"   # 9.2.10
+
+jobs:
+  build:
+    name: build + test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - name: libzmq (Linux)                    # 9.2.1, must be first
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libzmq3-dev libasound2-dev pkg-config
+      - name: zeromq (macOS)                    # 9.2.2
+        if: runner.os == 'macOS'
+        run: brew install zeromq pkg-config
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check                                      # 9.2.6
+      - run: cargo clippy --workspace --all-targets -- -D warnings        # 9.2.5
+        #TODO(#157):  Remove c-o-e when clippy is happy.
+        continue-on-error: true
+      - run: cargo build --release --workspace
+      - uses: taiki-e/install-action@nextest                              # 9.2.3
+      - run: cargo nextest run --workspace --profile ci                   # 9.2.4
+        #TODO(#158):  Remove c-o-e when nextest is it's bestest
+        # continue-on-error: true
+      - run: cargo test --workspace --doc
+
+  plantuml:                                                               # 9.2.11
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y plantuml graphviz
+      - run: |
+          mkdir -p rendered
+          find . -name '*.puml' -not -path './target/*' -print0 \
+            | xargs -0 -r plantuml -tsvg -o "$GITHUB_WORKSPACE/rendered"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diagrams
+          path: rendered/
+
+  # Windows is unsupported. The build is expected to fail. Never make it required.
+  windows:
+    name: build (windows, expected to fail)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - id: check
+        run: cargo check --workspace --all-targets
+      - if: always()
+        shell: bash
+        run: |
+          if [ "${{ steps.check.outcome }}" = "success" ]; then
+            echo "::notice title=Windows build::Windows now builds. Consider promoting it."
+          else
+            echo "::warning title=Windows build::Failed as expected (unsupported)."
+          fi

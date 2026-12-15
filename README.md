@@ -1,3 +1,6 @@
+[![CI](https://github.com/drumsandwires/mush/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)
+[![Rust](https://img.shields.io/badge/rust-stable-orange.svg)](https://www.rust-lang.org)
+
 # mush
 
 A collection of command-line tools and shells for working with MIDI and audio data. Developed as part of the [Let's Get Rusty](letsgetrusty.com) Rust Accelerator program.
