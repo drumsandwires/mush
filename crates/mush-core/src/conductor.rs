@@ -250,6 +250,7 @@ impl Conductor {
     ///
     /// # Errors
     /// Returns `Err` if either ZMQ socket fails to bind.
+    #[allow(clippy::type_complexity)] // TODO: MidiEngine migration: replace tuple with a struct
     pub fn new(
         cmd_addr: &str,
         pub_addr: &str,
@@ -1217,7 +1218,6 @@ impl Conductor {
     ///
     /// If no host has been selected, uses the first available host.
     /// Always enumerates fresh from cpal — no cache.
-
     async fn enumerate_audio_devices(&mut self) {
         match crate::audio::enumerate::enumerate_hosts_and_devices() {
             Err(e) => {
@@ -1263,7 +1263,8 @@ impl Conductor {
     ///
     /// - `None`       — emit `ActiveHost` with the current selection.
     /// - `Some(name)` — validate the name exists, set it, emit `ActiveHost`.
-    ///                  Emits `Error` if the name is not a known host.
+    ///
+    /// Emits `Error` if the name is not a known host.
     async fn select_audio_host(&mut self, name: Option<String>) {
         match name {
             None => {
@@ -1308,9 +1309,9 @@ impl Conductor {
     /// Query or set the active audio output device.
     ///
     /// - `None`       — emit `ActiveDevice` with the current selection.
-    /// - `Some(name)` — validate the name exists on the active host,
-    ///                  set it, emit `ActiveDevice`.
-    ///                  Emits `Error` if the name is not found.
+    /// - `Some(name)` — validate the name exists on the active host, set it, emit `ActiveDevice`.
+    ///
+    /// Emits `Error` if the name is not found.
     async fn select_audio_device(&mut self, name: Option<String>) {
         match name {
             None => {
@@ -1504,13 +1505,15 @@ mod tests {
 
     const SAMPLE_RATE: u32 = 44_100;
 
-    fn make_conductor() -> (
+    type TestRig = (
         Conductor,
         Arc<ArrayQueue<[u8; 3]>>,
         mpsc::Sender<TransportUpdate>,
         mpsc::Sender<AudioUpdate>,
         mpsc::Sender<MidiUpdate>,
-    ) {
+    );
+
+    fn make_conductor() -> TestRig {
         Conductor::new(addrs::CMD_INPROC, addrs::PUB_INPROC, SAMPLE_RATE).unwrap()
     }
 

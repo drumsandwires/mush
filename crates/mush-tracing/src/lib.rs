@@ -70,7 +70,6 @@ pub fn init(config: TracingConfig) -> Option<tracing_appender::non_blocking::Wor
     let stderr_layer = fmt::layer().compact().with_writer(std::io::stderr);
 
     // ── File layer ────────────────────────────────────────────────────────────
-    
 
     if let Some(path) = config.log_file {
         let dir = path.parent().unwrap_or_else(|| std::path::Path::new("."));

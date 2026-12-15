@@ -20,19 +20,20 @@ pub fn parse(input: &str) -> Result<Vec<u8>, ParseError> {
             parse_numeric(tokens[0]),
             parse_numeric(tokens[1]),
             parse_numeric(tokens[2]),
-        ) {
-            // #112 — validate all three are in 0..=255 before accepting
-            if (0..=255).contains(&b0) && (0..=255).contains(&b1) && (0..=255).contains(&b2) {
-                return Ok(vec![b0 as u8, b1 as u8, b2 as u8]);
-            } else {
-                // At least one byte out of range — fall through to emit ByteOutOfRange
-                for val in [b0, b1, b2] {
-                    if !(0..=255).contains(&val) {
-                        return Err(ParseError::ByteOutOfRange(val));
-                    }
+        )
+    {
+        // #112 — validate all three are in 0..=255 before accepting
+        if (0..=255).contains(&b0) && (0..=255).contains(&b1) && (0..=255).contains(&b2) {
+            return Ok(vec![b0 as u8, b1 as u8, b2 as u8]);
+        } else {
+            // At least one byte out of range — fall through to emit ByteOutOfRange
+            for val in [b0, b1, b2] {
+                if !(0..=255).contains(&val) {
+                    return Err(ParseError::ByteOutOfRange(val));
                 }
             }
         }
+    }
 
     // #114 — if the first token looks numeric, it can never be a valid status symbol
     if parse_numeric(tokens[0]).is_ok() {

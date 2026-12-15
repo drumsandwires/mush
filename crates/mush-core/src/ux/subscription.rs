@@ -35,6 +35,7 @@ impl Subscription {
     /// dropped or the channel is full.
     ///
     /// Never blocks — uses `try_send` on a bounded channel.
+    #[allow(clippy::result_unit_err)] // TODO: Add a proper error type
     pub fn send(&self, update: EngineUpdate) -> Result<(), ()> {
         self.tx.try_send(update).map_err(|_| ())
     }
