@@ -84,10 +84,10 @@ impl EngineSink for ReedlineSink {
             _ => {}
         }
 
-        if let Some(line) = crate::ux::format::format_update(&update) {
-            if let Err(e) = self.sender.try_send(line) {
-                tracing::warn!(sink = self.name, error = %e, "dropped update");
-            }
+        if let Some(line) = crate::ux::format::format_update(&update)
+            && let Err(e) = self.sender.try_send(line)
+        {
+            tracing::warn!(sink = self.name, error = %e, "dropped update");
         }
     }
 

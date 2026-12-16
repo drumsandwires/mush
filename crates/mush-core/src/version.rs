@@ -11,6 +11,7 @@ pub fn compact(name: &str, pkg_version: &str, short_commit: &str, clean: bool) -
 }
 
 /// Format a long version banner for a mush shell binary.
+#[allow(clippy::too_many_arguments)] // TODO: bundle into a BuildInfo struct
 pub fn long(
     name: &str,
     pkg_version: &str,

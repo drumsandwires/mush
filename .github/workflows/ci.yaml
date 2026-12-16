@@ -1,4 +1,4 @@
-name: CI
+name: CI-develop
 
 on:
   pull_request:            # any target branch, so stacked PRs are checked too
@@ -38,13 +38,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check                                      # 9.2.6
       - run: cargo clippy --workspace --all-targets -- -D warnings        # 9.2.5
-        #TODO(#157):  Remove c-o-e when clippy is happy.
-        continue-on-error: true
       - run: cargo build --release --workspace
       - uses: taiki-e/install-action@nextest                              # 9.2.3
       - run: cargo nextest run --workspace --profile ci                   # 9.2.4
-        #TODO(#158):  Remove c-o-e when nextest is it's bestest
-        # continue-on-error: true
       - run: cargo test --workspace --doc
 
   plantuml:                                                               # 9.2.11

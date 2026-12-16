@@ -375,7 +375,7 @@ async fn handle_receive(
             }
             Ok(Some(EngineUpdate::Midi(MidiUpdate::ReceiveComplete(n)))) => {
                 if rows.is_empty() {
-                    return Response::Output(format!("receive complete — 0 messages captured"));
+                    return Response::Output("receive complete — 0 messages captured".to_string());
                 }
                 let header = format!("{:>10}      {:20}  {}", "timestamp", "type", "data");
                 let sep = "-".repeat(header.len());

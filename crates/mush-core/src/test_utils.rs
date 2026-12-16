@@ -17,6 +17,12 @@ impl MockMidiOutput {
     }
 }
 
+impl Default for MockMidiOutput {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MidiOutput for MockMidiOutput {
     fn send(&mut self, bytes: &[u8]) -> Result<(), String> {
         self.messages.lock().unwrap().push(bytes.to_vec());
