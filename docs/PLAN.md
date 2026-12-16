@@ -700,14 +700,19 @@ Deferred to post-MVP:
 
 - [x] 9.2.1 Add `libzmq3-dev` install step — Linux
   — must be first step, cargo build fails silently without it
+
 - [x] 9.2.2 Add `zeromq` install step — macOS (`brew install zeromq`)
+
 - [x] 9.2.3 Add `cargo nextest` install step
+
 - [x] 9.2.4 Add `cargo nextest run --workspace` step
+
 - [x] 9.2.5 Add `cargo clippy --workspace -- -D warnings` step
+
 - [x] 9.2.6 Add `cargo fmt --check` step
-- [ ] 9.2.7 Add ZMQ inproc roundtrip test (deferred from 5.3.3–5.3.5)
-- [ ] 9.2.9 Add MUDL file format validation test
-- [ ] 9.2.10 Add `RUSTFLAGS="--cfg tokio_unstable"` to CI for tokio-console builds
+
+  
+
 - [x] 9.2.11 Add PlantUML rendering step
 
 ### 9.3 Definition of Done
@@ -741,3 +746,9 @@ Deferred from 8.3.12c.
 - [ ] `audio host <name>` — sets active host
 
 - [ ] `audio device <name>` — sets active device
+
+- [ ] 9.2.7 Add ZMQ inproc roundtrip test (deferred from 5.3.3–5.3.5)
+
+- [ ] 9.2.9 Add MUDL file format validation test
+
+- [ ] 9.2.10 Add `RUSTFLAGS="--cfg tokio_unstable"` to CI for tokio-console builds
