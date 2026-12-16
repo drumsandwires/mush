@@ -161,7 +161,7 @@ pub struct TransportState {
     /// it without holding a reference into the Conductor or taking a lock.
     ///
     /// Invariant: always `false` when `is_playing` is `false`. Both may
-    /// be `true` simultaneously post-MVP (overdub / punch-in).
+    /// be `true` simultaneously post-v1.0 (overdub / punch-in).
     pub is_recording: Arc<AtomicBool>,
 
     /// Tempo stored as BPM × 1000 to avoid floating-point atomics.

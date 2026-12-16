@@ -84,7 +84,7 @@ pub enum Style {
 
   - `B#3` = `C4`, `Cb4` = `B3`, `E#4` = `F4`, `Fb4` = `E4`
 
-- Harmonic correctness is out of scope for MVP.
+- Harmonic correctness is out of scope for v1.0.
 
 - Parse is case-insensitive. Format always emits canonical uppercase
   (`C#4`, `Bb4`).
@@ -215,7 +215,7 @@ CC 7 0x40           — symbolic status, mixed numeric data
 - Channel suffix `/n` is omitted when channel = 1.
 - `ProgramChange` and `ChannelPressure` omit the unused third byte.
 - Controller and program numbers are always formatted as decimal
-  integers (no symbolic names at MVP).
+  integers (no symbolic names at v1.0).
 - Velocity in `NoteOn`/`NoteOff`/`PolyPressure` is formatted as the
   nearest dynamic symbol.
 - All other data bytes are formatted as decimal integers.

@@ -4,7 +4,7 @@ Status: PAUSED at 56eef2e (TransportEngine extracted). No MidiEngine on this bra
 
 ## Goals
 1. Adding a command is cheap: one variant plus one handler in the owning actor.
-   `Receive` (missing at MVP) is the test case.
+   `Receive` (missing at v1.0) is the test case.
 2. Lay the foundation for multi-track playback and record. Tracks are NOT built now,
    but nothing may make them hard to add later.
 

@@ -36,7 +36,7 @@ mod macos {
 #[cfg(target_os = "windows")]
 mod windows {
     /// Elevates the current thread to time-critical priority via
-    /// `SetThreadPriority`. This is sufficient for MVP.
+    /// `SetThreadPriority`. This is sufficient for v1.0.
     ///
     /// # Better approach
     /// Production DAWs use the Windows Multimedia Class Scheduler Service

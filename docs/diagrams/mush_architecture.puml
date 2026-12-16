@@ -4,7 +4,7 @@ skinparam defaultFontName "JetBrains Mono"
 skinparam defaultFontSize 12
 top to bottom direction
 
-title mush — Architecture (MVP · single binary pattern)
+title mush — Architecture (v1.0 · single binary pattern)
 
 package "UI Layer" {
     component [Shell REPL\nReedline · or Nushell plugin interface] as SHELL
@@ -86,7 +86,7 @@ COND -r-> SUB  : EngineUpdate · mpsc
 SUB  -u-> SHELL : EngineUpdate · SubscriptionHandle
 
 note bottom
-  Post-MVP Model A: extract Conductor into mush-server binary.
+  Post-v1.0 Model A: extract Conductor into mush-server binary.
   Change ZMQ inproc:// → tcp://5252/5253.
   No other code changes required.
 end note

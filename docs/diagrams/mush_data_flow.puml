@@ -4,7 +4,7 @@ skinparam defaultFontName "JetBrains Mono"
 skinparam defaultFontSize 12
 top to bottom direction
 
-title mush — Data Flow (MVP)
+title mush — Data Flow (v1.0)
 
 actor "User" as USER
 
@@ -84,7 +84,7 @@ SUB  -u-> SHELL : EngineUpdate · SubscriptionHandle
 SHELL -u-> USER : output · status
 
 note bottom of COND
-  Post-MVP: ZMQ inproc:// → tcp://5252/5253
+  Post-v1.0: ZMQ inproc:// → tcp://5252/5253
   Conductor becomes mush-server binary.
   No other code changes required.
 end note

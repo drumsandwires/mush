@@ -387,3 +387,5 @@ gh issue list --state open --json number,title,labels,milestone | from json | se
 NEXTEST_EXPERIMENTAL_LIBTEST_JSON=1 cargo nextest run --workspace --release --message-format libtest-json > target/nextest-results.json
 nu scripts/generate-matrix.nu
 ```
+
+# Active RFCs<!--- auto-generated section -->

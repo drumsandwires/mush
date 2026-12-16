@@ -41,7 +41,7 @@ const CHANNEL_CAPACITY: usize = 64;
 /// realistic tempo. If this fills, the Conductor logs a warning
 /// and drops the event rather than blocking the RT thread.
 ///
-/// TODO: make this configurable via `ConductorConfig` post-MVP.
+/// TODO: make this configurable via `ConductorConfig` post-v1.0.
 const MIDI_QUEUE_CAPACITY: usize = 1024;
 
 /// Capacity of the MIDI input event channel.
@@ -51,7 +51,7 @@ const INPUT_CHANNEL_CAPACITY: usize = 256;
 
 /// Initial BPM used before any `SetBpm` command is received.
 ///
-/// TODO: make this configurable via `ConductorConfig` post-MVP.
+/// TODO: make this configurable via `ConductorConfig` post-v1.0.
 const INITIAL_BPM: f64 = 120.0;
 
 /// Tracks the current MIDI input mode.
@@ -244,8 +244,8 @@ impl Conductor {
     /// - `sample_rate` — audio device sample rate in Hz (e.g. 44_100)
     ///
     /// Use `addrs::CMD_INPROC` / `addrs::PUB_INPROC` for same-process
-    /// deployment (MVP). Use `addrs::CMD_TCP` / `addrs::PUB_TCP` for
-    /// standalone daemon deployment (post-MVP).
+    /// deployment (v1.0). Use `addrs::CMD_TCP` / `addrs::PUB_TCP` for
+    /// standalone daemon deployment (post-v1.0).
     ///
     ///
     /// # Errors

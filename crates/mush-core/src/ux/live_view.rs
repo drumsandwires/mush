@@ -10,7 +10,7 @@
 //! - [`View::Raw`]      — raw hex + decimal bytes, e.g. `90 3C 5B`
 //! - [`View::Symbolic`] — codec-formatted, e.g. `NoteOn C4 mf`
 //!
-//! Post-MVP: add `View::PianoRoll` and `View::Notation` as new variants
+//! Post-v1.0: add `View::PianoRoll` and `View::Notation` as new variants
 //! and handle them in [`render_event_row`].
 //!
 //! # Stop keys
@@ -83,9 +83,9 @@ pub struct LiveViewConfig {
 
     /// Which event directions to display and how to colour them.
     ///
-    /// At MVP, `In` and `Out` each show all events in a single colour.
+    /// At v1.0, `In` and `Out` each show all events in a single colour.
     /// `Both` shows incoming in cyan and outgoing in yellow.
-    /// Post-MVP: extend with per-channel colour assignment.
+    /// Post-v1.0: extend with per-channel colour assignment.
     pub direction: EventDirection,
 
     /// Initial view mode. User can switch with Tab.
@@ -229,7 +229,7 @@ pub async fn run_live_view(client: &mut ZmqClient, config: LiveViewConfig) -> st
 ///
 /// Clears the alternate screen and redraws on every event or keypress.
 /// Full redraws are acceptable at MIDI event rates (< 1000/s) — a
-/// diff-based renderer is not needed at MVP.
+/// diff-based renderer is not needed at v1.0.
 fn render_screen(
     events: &[DisplayEvent],
     view: View,

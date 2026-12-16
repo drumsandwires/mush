@@ -192,7 +192,7 @@ impl TempoMap {
 }
 
 /// Convert a midly MidiMessage to an EventPayload.
-/// Returns None for messages we do not handle at MVP.
+/// Returns None for messages we do not handle at v1.0.
 fn midi_message_to_payload(channel: u8, message: MidiMessage) -> Option<MidiPayload> {
     let bytes = match message {
         MidiMessage::NoteOn { key, vel } => [STATUS_NOTE_ON | channel, key.as_int(), vel.as_int()],

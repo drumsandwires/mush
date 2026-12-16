@@ -6,7 +6,7 @@ This document describes the architecture, crate structure, key abstractions, and
 
 ## Purpose
 
-**mush** is a Rust-based MIDI and audio workstation engine with multiple shell and plugin interfaces. At MVP it is a single-binary application per shell. Post-MVP the engine will be extracted into a standalone server (`mush-server`) with local or remote shell clients.
+**mush** is a Rust-based MIDI and audio workstation engine with multiple shell and plugin interfaces. At v1.0 it is a single-binary application per shell. v1.0+ the engine will be extracted into a standalone server (`mush-server`) with local or remote shell clients.
 
 ---
 
@@ -24,12 +24,12 @@ This document describes the architecture, crate structure, key abstractions, and
 
 | Crate | Type | Role |
 |-------|------|------|
-| `mush-core` | lib | Conductor, transport state, clock, MIDI engine, audio engine. Embedded in all shells at MVP. |
+| `mush-core` | lib | Conductor, transport state, clock, MIDI engine, audio engine. Embedded in all shells at v1.0. |
 | `mush-midi-codec` | lib | CLI parser/formatter for raw MIDI messages. Symbolic, numeric, note name, and velocity name input formats. |
 | `mudld` | lib | `.mid` ↔ `.mudl` (KDL) file codec. Standalone — no runtime dependency on `mush-core`. |
 | `mish-shell` | bin | Interactive MIDI REPL. Reedline. |
 | `mash-shell` | bin | Interactive audio REPL. Reedline. |
-| `mush-shell` | bin | Combined MIDI + audio REPL. Reedline. Post-MVP DAW functionality. |
+| `mush-shell` | bin | Combined MIDI + audio REPL. Reedline. Post-v1.0 DAW functionality. |
 | `nu_plugin_midi` | bin | Nushell plugin — MIDI commands. |
 | `nu_plugin_live_audio` | bin | Nushell plugin — live audio commands. |
 | `tests` | — | Workspace integration tests. `assert_cmd` / `try_cmd`. |
@@ -38,7 +38,7 @@ This document describes the architecture, crate structure, key abstractions, and
 
 ## UI Variants
 
-There are five UI entry points. All embed `mush-core` via the ZMQ inproc transport at MVP.
+There are five UI entry points. All embed `mush-core` via the ZMQ inproc transport at v1.0.
 
 | Shell | Interface | Scope |
 |-------|-----------|-------|
@@ -46,7 +46,7 @@ There are five UI entry points. All embed `mush-core` via the ZMQ inproc transpo
 | `nu_plugin_midi` | Nushell plugin | MIDI |
 | `mash-shell` | Reedline REPL | Audio |
 | `nu_plugin_live_audio` | Nushell plugin | Audio |
-| `mush-shell` | Reedline REPL | MIDI + Audio + DAW (post-MVP) |
+| `mush-shell` | Reedline REPL | MIDI + Audio + DAW (post-v1.0) |
 
 ---
 
@@ -59,7 +59,7 @@ There are five UI entry points. All embed `mush-core` via the ZMQ inproc transpo
 | `Timeline<P>` | `mush-core` | Sorted, sample-accurate event sequence. Generic over payload (`MidiPayload` / `AudioPayload`). Written by `LoadMidi`, `LoadMudl`, and `QueueEvent`. Read by `Clock` via `Arc<RwLock<Timeline>>`. Never held across an audio callback. |
 | `Clock` | `mush-core` | Drives playback timing. cpal audio callback (primary) or software fallback. Reads `Timeline` and pushes `MidiEvent` to the lock-free queue. |
 | `MidiEngine` | `mush-core` | High-priority thread. Owns `MidiEngineRt` (SCHED_FIFO). Pops `MidiEvent` from the lock-free queue and writes to the MIDI interface. |
-| `AudioEngine` | `mush-core` | TBD at MVP. Placeholder alongside `MidiEngine`. |
+| `AudioEngine` | `mush-core` | TBD at v1.0. Placeholder alongside `MidiEngine`. |
 | `ZmqClient` | `mush-core` | DEALER + SUB sockets. Shell-side transport. Sends `TransportCommand`, receives `EngineUpdate`. |
 | `ZmqTransport` | `mush-core` | ROUTER + PUB sockets. Engine-side transport. Receives `TransportCommand`, publishes `EngineUpdate`. |
 | `Subscription` / `SubscriptionHandle` | `mush-core` | In-process mpsc fan-out of `EngineUpdate` to all 5 shell variants. |
@@ -159,11 +159,11 @@ output path and flows through the same ZMQ PUB → `recv_update` route.
 
 ---
 
-## MVP → Post-MVP Split
+## v1.0 → v1.0+ Split
 
-At MVP, `mush-core` is embedded directly in each shell binary. The ZMQ transport layer uses `inproc://` addresses, keeping everything in a single process.
+At v1.0, `mush-core` is embedded directly in each shell binary. The ZMQ transport layer uses `inproc://` addresses, keeping everything in a single process.
 
-Post-MVP (Model A), the Conductor is extracted into a standalone `mush-server` binary:
+Post-v1.0 (Model A), the Conductor is extracted into a standalone `mush-server` binary:
 
 - ZMQ addresses change from `inproc://mush-cmd` / `inproc://mush-pub` to `tcp://5252` / `tcp://5253`
 - Shell binaries become thin clients — no change to shell or conductor code required
@@ -241,7 +241,7 @@ from `record_buffer` directly) so it can be read by the live view TUI without
 holding a reference into the Conductor or taking any lock.
 
 Invariant: `is_recording` is always `false` when `is_playing` is `false`.
-Both may be `true` simultaneously post-MVP (overdub / punch-in).
+Both may be `true` simultaneously post-v1.0 (overdub / punch-in).
 
 ### terminal feature flag
 
@@ -257,29 +257,29 @@ are coloured:
 
 - `In`   — cyan `←`  — incoming from hardware (monitor, record)
 - `Out`  — yellow `→` — outgoing to hardware (playback)
-- `Both` — green `↔`  — reserved for simultaneous play + record (post-MVP)
+- `Both` — green `↔`  — reserved for simultaneous play + record (post-v1.0)
 
-At MVP, `Both` is treated as `In`. Post-MVP, the conductor should tag each
+At v1.0, `Both` is treated as `In`. v1.0+, the conductor should tag each
 `EventDispatched` with its direction rather than inferring it from config.
 
-### Post-MVP notes
+### Post-v1.0 notes
 
 - **Bar/beat display.** `TransportStatus` carries BPM only. Accurate bar/beat
   position requires exposing the tempo map through `TransportState` or adding
-  a `bar_beat` atomic updated by the playback loop. Deferred post-MVP.
+  a `bar_beat` atomic updated by the playback loop. Deferred post-v1.0.
 
 - **Additional views.** Add `View::PianoRoll` and `View::Notation` as new
   variants in `live_view.rs` and handle them in `render_event_row`. No other
   files need changing.
 
-- **Per-channel filtering.** `LiveViewConfig` has no channel mask at MVP.
-  Post-MVP: add `channel_mask: Option<u16>` (bitmask, one bit per channel)
+- **Per-channel filtering.** `LiveViewConfig` has no channel mask at v1.0.
+  Post-v1.0: add `channel_mask: Option<u16>` (bitmask, one bit per channel)
   and filter in the `EventDispatched` arm of the select loop.
 
 - **Original status byte.** `MidiUpdate::EventDispatched` currently carries
   `channel` (masked to 0x0F) rather than the original status byte. The live
   view reconstructs status as `0x90 | channel`, which assumes NoteOn family.
-  Post-MVP: add `status: u8` to `EventDispatched` to carry the full original
+  Post-v1.0: add `status: u8` to `EventDispatched` to carry the full original
   byte and remove this assumption.
 
 - **Conductor server process.** When the conductor moves to a dedicated server
@@ -297,6 +297,6 @@ At MVP, `Both` is treated as `In`. Post-MVP, the conductor should tag each
 - **Timeline lock** — `Timeline` is protected by `RwLock`. Write locks (`LoadMidi`, `LoadMudl`, `QueueEvent`) are never held across an audio callback. Violating this constraint will cause priority inversion on the RT thread.
 - **Port state persistence** — Active MIDI port selection is not currently persisted across commands. See #80.
 - **Transport clock reset** — Clock position is not reset on file load. See #82.
-- **AudioEngine** — Placeholder at MVP. `mash-shell` and `nu_plugin_live_audio` are partially implemented.
+- **AudioEngine** — Placeholder at v1.0. `mash-shell` and `nu_plugin_live_audio` are partially implemented.
 
 

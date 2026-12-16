@@ -13,7 +13,7 @@ use crate::{
 ///
 /// All three shells (`mish`, `mash`, `mush`) delegate to this function.
 /// Shell-specific formatting can be layered on top by the caller if needed
-/// in future, but for MVP the output is identical across shells.
+/// in future, but for v1.0 the output is identical across shells.
 pub fn format_update(update: &EngineUpdate) -> Option<String> {
     match update {
         EngineUpdate::Transport(TransportUpdate::Started) => Some("▶ transport started".into()),

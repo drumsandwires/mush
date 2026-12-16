@@ -35,7 +35,7 @@ pub enum MidiUpdate {
     EventDispatched { channel: u8, note: u8, vel: u8 },
 
     /// Response to `MidiCommand::PortList`.
-    /// Formatted string at MVP — retire when frontends use `ActivePort`.
+    /// Formatted string at v1.0 — retire when frontends use `ActivePort`.
     PortList(Vec<MidiPortInfo>),
 
     /// Response to `MidiCommand::PortGetOut` / `MidiCommand::PortGetIn`.
@@ -87,7 +87,7 @@ pub enum AudioUpdate {
     PlayheadMoved(u64),
 
     /// Response to `AudioCommand::DeviceList`.
-    /// Formatted string at MVP — retire when frontends use `ActiveDevice`.
+    /// Formatted string at v1.0 — retire when frontends use `ActiveDevice`.
     DeviceList(AudioSystemInfo),
 
     /// Response to `AudioCommand::HostList`.

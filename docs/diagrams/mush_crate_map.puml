@@ -4,7 +4,7 @@ skinparam defaultFontName "JetBrains Mono"
 skinparam defaultFontSize 12
 top to bottom direction
 
-title mush — Crate Map (MVP)
+title mush — Crate Map (v1.0)
 
 package "MIDI UIs" {
     component [mish-shell\nREPL · Reedline] as MISH
@@ -25,7 +25,7 @@ package "Codec / IO" {
     component [mudld\n.mid ↔ .mudl (KDL) codec] as MUDLD
 }
 
-package "mush-core (embedded at MVP)" {
+package "mush-core (embedded at v1.0)" {
     component [Conductor\nTokio · ZMQ inproc] as CORE
     component [TransportState\nArc · atomics] as TS
     component [Clock\ncpal callback · software fallback] as CLK
@@ -66,7 +66,7 @@ ME  -d-> MI
 AE  -d-> AI
 
 note bottom of CORE
-  Post-MVP: extract mush-core into mush-server binary.
+  Post-v1.0: extract mush-core into mush-server binary.
   Change ZMQ inproc:// → tcp://5252/5253.
   No other code changes required.
 end note
