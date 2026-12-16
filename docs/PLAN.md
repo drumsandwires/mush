@@ -645,25 +645,41 @@ Deferred to post-MVP:
 ### 9.0 Confirm MVP command surface end-to-end
 
 - [x] `midi ports` — returns structured port list
+
 - [x] `midi port` — returns active port name
+
 - [x] `midi port <name>` — sets active port
+
 - [x] `midi load song.mid` — loads SMF file
+
 - [x] `midi load song.mudl` — loads MUDL file
+
 - [x] `midi play` — audible output on connected synth
+
 - [x] `midi stop` — stops playback cleanly
+
 - [x] `open song.mudl | midi play` — pipeline play
+
 - [x] `open song.mudl | where note > 60 | midi play` — filtered pipeline
+
 - [x] `midi send <msg>` — raw message delivered to port
+
 - [x] `midi monitor` — streams live events, autosaves pre-roll
+
 - [x] `midi record` — on-demand bounded capture
+
 - [x] `midi save song.mudl` — saves timeline
+
 - [x] `midi save song.mid` — saves as SMF
-- [ ] `audio hosts` — returns host list
-- [ ] `audio host` — returns active host
-- [ ] `audio host <name>` — sets active host
-- [ ] `audio devices` — returns device list
-- [ ] `audio device` — returns active device
-- [ ] `audio device <name>` — sets active device
+
+- [x] `audio hosts` — returns host list
+
+- [x] `audio host` — returns active host
+
+- [x] `audio devices` — returns device list
+
+- [x] `audio device` — returns active device
+
 - [ ] All commands functional in `mish-shell`, `mash-shell`,
   `mush-shell`, `nu_plugin_midi`, `nu_plugin_live_audio`
 
@@ -678,22 +694,21 @@ Deferred to post-MVP:
 - [ ] 9.1.7  
 - [ ] 9.1.8  
 - [ ] 9.1.9  
-- [ ] 9.1.10 
+- [ ] 9.1.10
 
 ### 9.2 CI
 
-- [ ] 9.2.1 Add `libzmq3-dev` install step — Linux
+- [x] 9.2.1 Add `libzmq3-dev` install step — Linux
   — must be first step, cargo build fails silently without it
-- [ ] 9.2.2 Add `zeromq` install step — macOS (`brew install zeromq`)
-- [ ] 9.2.3 Add `cargo nextest` install step
-- [ ] 9.2.4 Add `cargo nextest run --workspace` step
-- [ ] 9.2.5 Add `cargo clippy --workspace -- -D warnings` step
-- [ ] 9.2.6 Add `cargo fmt --check` step
+- [x] 9.2.2 Add `zeromq` install step — macOS (`brew install zeromq`)
+- [x] 9.2.3 Add `cargo nextest` install step
+- [x] 9.2.4 Add `cargo nextest run --workspace` step
+- [x] 9.2.5 Add `cargo clippy --workspace -- -D warnings` step
+- [x] 9.2.6 Add `cargo fmt --check` step
 - [ ] 9.2.7 Add ZMQ inproc roundtrip test (deferred from 5.3.3–5.3.5)
-- [ ] 9.2.8 Add ZMQ TCP roundtrip test
 - [ ] 9.2.9 Add MUDL file format validation test
 - [ ] 9.2.10 Add `RUSTFLAGS="--cfg tokio_unstable"` to CI for tokio-console builds
-- [ ] 9.2.11 Add PlantUML rendering step
+- [x] 9.2.11 Add PlantUML rendering step
 
 ### 9.3 Definition of Done
 
@@ -712,7 +727,17 @@ Deferred to post-MVP:
 Deferred from 8.3.12c.
 
 - [ ] Add TransportCommand::AudioRecord { path } and AudioMonitor variants
+
 - [ ] Handle AudioRecord in conductor — start capture on audio stream
+
 - [ ] Handle AudioMonitor in conductor — stream metering updates
+
 - [ ] Wire mash-shell Record and Monitor
+
 - [ ] Wire mush-shell audio record and audio monitor
+
+- [ ] 9.2.8 Add ZMQ TCP roundtrip test
+
+- [ ] `audio host <name>` — sets active host
+
+- [ ] `audio device <name>` — sets active device
