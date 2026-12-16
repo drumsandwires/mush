@@ -108,11 +108,13 @@ fn test_nu_midi_ports_records_have_expected_columns() -> Result<(), Box<dyn std:
     Ok(())
 }
 
-// ── SP-9-4 midi port set ──────────────────────────────────────────────────────
+// ── SP-9-4 midi port set ──────────────────────────────────────────────────────a
 
+#[cfg(target_os = "linux")]
 const VIRTUAL_PORT: &str = "Virtual Raw MIDI 1-0:VirMIDI 1-0 20:0";
 
 #[test]
+#[cfg(target_os = "linux")]
 fn test_nu_midi_port_set_out_ok() -> Result<(), Box<dyn std::error::Error>> {
     let mut pt = plugin_test(make_plugin()?)?;
     pt.eval(&format!("midi port out '{VIRTUAL_PORT}'"))?;
@@ -127,6 +129,7 @@ fn test_nu_midi_port_set_out_ok() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn test_nu_midi_port_set_in_ok() -> Result<(), Box<dyn std::error::Error>> {
     let mut pt = plugin_test(make_plugin()?)?;
     pt.eval(&format!("midi port in '{VIRTUAL_PORT}'"))?;
@@ -141,6 +144,7 @@ fn test_nu_midi_port_set_in_ok() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn test_nu_midi_port_set_invalid_does_not_clear_port() -> Result<(), Box<dyn std::error::Error>> {
     // Set a valid port first, then attempt an invalid set and confirm the
     // valid port is retained (regression for #79).
@@ -240,10 +244,13 @@ fn test_nu_midi_send_invalid_err() -> Result<(), Box<dyn std::error::Error>> {
 
 // --- SP-9-12 -----------------------------------------------------------------
 
+#[cfg(target_os = "linux")]
 const VIRTUAL_IN_PORT: &str = "Virtual Raw MIDI 1-0:VirMIDI 1-0 20:0";
 
 /// C major scale notes C4–C5.
+#[cfg(target_os = "linux")]
 const SCALE_NOTES: &[u8] = &[60, 62, 64, 65, 67, 69, 71, 72];
+#[cfg(target_os = "linux")]
 const SCALE_VEL: u8 = 100;
 
 #[test]
