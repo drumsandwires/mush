@@ -1,3 +1,5 @@
+pub mod clock;
+pub mod diag;
 pub mod display;
 pub mod engine;
 pub mod enumerate;
