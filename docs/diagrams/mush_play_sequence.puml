@@ -2,6 +2,7 @@
 @startuml mush_play_sequence
 title Play (target architecture)
 
+actor User
 participant Shell
 participant Conductor
 participant "Transport\n(task)" as T
@@ -9,22 +10,22 @@ participant "Clock callback\n(RT)" as C
 participant "MIDI output thread\n(RT)" as M
 participant Ux
 
+User -> Shell : play
 Shell -> Conductor : Command::Transport(Play)
 Conductor -> T : TransportCommand::Play
 T -> C : start Clock (cpal stream)
-T --> Ux : TransportUpdate::Started / Status\n(broadcast)
+T --> Ux : Started / Status (broadcast)
 Ux --> Shell : EngineUpdate (ZMQ PUB)
+Shell --> User : status
 
 loop each audio buffer
-  C -> C : read playhead, next_event_idx
-  C -> M : RtQueue<[u8; 3]>::push
+  C -> M : RtQueue push (3-byte messages)
   M -> M : pop, write to MIDI port
-  M --> T : DiagEvent via diag_queue\n(only on fault)
-  M --> Ux : MidiUpdate::EventDispatched\n(dispatched_queue, then broadcast)
+  M --> Ux : EventDispatched (dispatched_queue, then broadcast)
 end
 
 note over C, M
-  RT rules: no allocation, no locks,
-  faults reported through diag_queue
+  RT rules: no allocation, no locks.
+  Faults go to diag_queue.
 end note
 @enduml

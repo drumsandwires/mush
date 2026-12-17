@@ -16,7 +16,9 @@ For project overview and architectural decisions see `DESIGN.md` and
 - Infallible unwraps must have a comment explaining the invariant:
   `// SAFETY: channel is always open at this point`
 - `unwrap` is permitted in test code
-- RT errors go via `EngineUpdate::Error` — never panic on the hot path
+- RT contexts never allocate or panic. They report faults by pushing a
+`DiagEvent` to `diag_queue`. A non-RT task drains the queue, then logs or
+surfaces the fault. When the queue is full the oldest event is dropped.
 - RT elevation fails silently — the system remains functional at normal priority
 
 ### RT rules (Transport engine thread only)
@@ -24,6 +26,15 @@ For project overview and architectural decisions see `DESIGN.md` and
 - No blocking — no mutex locks, no file I/O
 - Channel sends use `try_send` — overruns are logged and dropped
 - `crossbeam::ArrayQueue` for lock-free RT boundary transfer
+
+### Matching command and update enums
+- Do not use wildcard arms (`_ =>`) when matching `Command`, per-engine
+  command enums, `EngineUpdate` or per-engine update enums. Name every variant,
+  so adding a variant is a compile error in each place that must handle it.
+- Where a variant is intentionally ignored, list it explicitly and say why.
+- Optional enforcement: `#![warn(clippy::wildcard_enum_match_arm)]` on the
+  engine, Conductor and `ux` modules only. It is a restriction lint, off by
+  default, so expect some noise on the first run.
 
 ### Naming
 - `cmd_` prefix for command handler methods
