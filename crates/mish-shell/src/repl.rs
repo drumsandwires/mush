@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 use mush_core::Response;
 use mush_core::midi::classify::message_type;
-use mush_core::transport::{Command, MidiCommand, FileCommand, TransportCommand};
+use mush_core::transport::{Command, FileCommand, MidiCommand, TransportCommand};
 use mush_core::update::{EngineUpdate, MidiUpdate};
 use mush_core::zmq_client::ZmqClient;
 use mush_tracing::tracing;
@@ -174,10 +174,18 @@ async fn dispatch(client: &mut ZmqClient, command: MishCommand) -> Response {
         MishCommand::Port { direction } => match direction {
             None => send(client, Command::Midi(MidiCommand::PortGetOut)).await,
             Some(PortDirection::In { selector }) => {
-                send(client, Command::Midi(MidiCommand::PortSetIn(selector.unwrap_or_default()))).await
+                send(
+                    client,
+                    Command::Midi(MidiCommand::PortSetIn(selector.unwrap_or_default())),
+                )
+                .await
             }
             Some(PortDirection::Out { selector }) => {
-                send(client, Command::Midi(MidiCommand::PortSetOut(selector.unwrap_or_default()))).await
+                send(
+                    client,
+                    Command::Midi(MidiCommand::PortSetOut(selector.unwrap_or_default())),
+                )
+                .await
             }
         },
 
@@ -210,7 +218,11 @@ async fn dispatch(client: &mut ZmqClient, command: MishCommand) -> Response {
         MishCommand::Stop => send(client, Command::Transport(TransportCommand::Stop)).await,
 
         MishCommand::Record { path, monitor } => {
-            let resp = send(client, Command::Midi(MidiCommand::Record { start: true, path })).await;
+            let resp = send(
+                client,
+                Command::Midi(MidiCommand::Record { start: true, path }),
+            )
+            .await;
             if monitor {
                 handle_live_view(
                     client,

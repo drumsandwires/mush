@@ -55,10 +55,9 @@ impl SimplePluginCommand for PortIn {
         let mut client = plugin.client.lock().expect("client lock poisoned");
 
         let update = plugin.rt.block_on(async {
-            let mut sub =
-                ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC)
-                    .await
-                    .map_err(|e| LabeledError::new(e.to_string()))?;
+            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC)
+                .await
+                .map_err(|e| LabeledError::new(e.to_string()))?;
             client
                 .send_command(&cmd)
                 .await
@@ -69,7 +68,10 @@ impl SimplePluginCommand for PortIn {
         match update {
             Some(EngineUpdate::Midi(MidiUpdate::ActiveInputPort(port))) if !is_set => {
                 let mut record = Record::new();
-                record.push("in", Value::string(port.unwrap_or_default(), Span::unknown()));
+                record.push(
+                    "in",
+                    Value::string(port.unwrap_or_default(), Span::unknown()),
+                );
                 tracing::debug!("port in: get done");
                 Ok(Value::record(record, Span::unknown()))
             }

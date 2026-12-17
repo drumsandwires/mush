@@ -244,8 +244,8 @@ fn samples_to_ticks(samples: u64, us_per_beat: u64, sample_rate: u32, ticks_per_
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::transport::timeline::MidiPayload;
     use crate::midi::serial::load::load_midi_bytes;
+    use crate::transport::timeline::MidiPayload;
     use std::path::PathBuf;
 
     const TEST_MID: &[u8] = include_bytes!("../../../../../tests/fixtures/test.mid");

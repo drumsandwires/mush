@@ -37,8 +37,14 @@ impl PluginCommand for Receive {
                 Some('t'),
             )
             .input_output_types(vec![
-                (Type::Nothing, Type::List(Box::new(Type::Record(vec![].into())))),
-                (Type::Nothing, Type::List(Box::new(Type::Record(vec![].into())))),
+                (
+                    Type::Nothing,
+                    Type::List(Box::new(Type::Record(vec![].into()))),
+                ),
+                (
+                    Type::Nothing,
+                    Type::List(Box::new(Type::Record(vec![].into()))),
+                ),
             ])
     }
 

@@ -55,10 +55,9 @@ impl SimplePluginCommand for PortOut {
         let mut client = plugin.client.lock().expect("client lock poisoned");
 
         let update = plugin.rt.block_on(async {
-            let mut sub =
-                ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC)
-                    .await
-                    .map_err(|e| LabeledError::new(e.to_string()))?;
+            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC)
+                .await
+                .map_err(|e| LabeledError::new(e.to_string()))?;
             client
                 .send_command(&cmd)
                 .await
@@ -69,7 +68,10 @@ impl SimplePluginCommand for PortOut {
         match update {
             Some(EngineUpdate::Midi(MidiUpdate::ActivePort(port))) if !is_set => {
                 let mut record = Record::new();
-                record.push("out", Value::string(port.unwrap_or_default(), Span::unknown()));
+                record.push(
+                    "out",
+                    Value::string(port.unwrap_or_default(), Span::unknown()),
+                );
                 tracing::debug!("port out: get done");
                 Ok(Value::record(record, Span::unknown()))
             }

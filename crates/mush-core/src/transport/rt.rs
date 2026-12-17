@@ -84,4 +84,3 @@ impl<T: Send + 'static> RtSender<T> {
 }
 
 unsafe impl<T: Send + 'static> RtSafe for RtSender<T> {}
-

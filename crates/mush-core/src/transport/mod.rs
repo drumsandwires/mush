@@ -1,8 +1,8 @@
 pub mod clock;
 pub mod command;
 pub mod diag;
-pub mod rt_priority;
 pub mod rt;
+pub mod rt_priority;
 pub mod state;
 pub mod timeline;
 pub mod update;
