@@ -1,6 +1,4 @@
-// crates/nu_plugin_midi/src/commands/port_in.rs
-
-use mush_core::transport::TransportCommand;
+use mush_core::transport::command::{Command, MidiCommand};
 use mush_core::update::{EngineUpdate, MidiUpdate};
 use mush_core::zmq_client::ZmqSubscriber;
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
@@ -49,17 +47,20 @@ impl SimplePluginCommand for PortIn {
 
         let selector: Option<String> = call.opt(0)?;
         let is_set = selector.is_some();
+        let cmd = match selector {
+            Some(s) => Command::Midi(MidiCommand::PortSetIn(s)),
+            None => Command::Midi(MidiCommand::PortGetIn),
+        };
 
         let mut client = plugin.client.lock().expect("client lock poisoned");
 
-        // Connect subscriber, send command, and receive response all inside
-        // block_on — ZmqSubscriber::connect requires a Tokio reactor context.
         let update = plugin.rt.block_on(async {
-            let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC)
-                .await
-                .map_err(|e| LabeledError::new(e.to_string()))?;
+            let mut sub =
+                ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC)
+                    .await
+                    .map_err(|e| LabeledError::new(e.to_string()))?;
             client
-                .send_command(&TransportCommand::MidiInputPort(selector))
+                .send_command(&cmd)
                 .await
                 .map_err(|e| LabeledError::new(e.to_string()))?;
             Ok::<_, LabeledError>(sub.recv_update().await)
@@ -68,10 +69,7 @@ impl SimplePluginCommand for PortIn {
         match update {
             Some(EngineUpdate::Midi(MidiUpdate::ActiveInputPort(port))) if !is_set => {
                 let mut record = Record::new();
-                record.push(
-                    "in",
-                    Value::string(port.unwrap_or_default(), Span::unknown()),
-                );
+                record.push("in", Value::string(port.unwrap_or_default(), Span::unknown()));
                 tracing::debug!("port in: get done");
                 Ok(Value::record(record, Span::unknown()))
             }

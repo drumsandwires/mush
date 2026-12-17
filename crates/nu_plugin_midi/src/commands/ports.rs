@@ -1,13 +1,12 @@
 // crates/nu_plugin_midi/src/commands/ports.rs
 
+use crate::MidiPlugin;
 use mush_core::midi::types::MidiPortDirection;
-use mush_core::transport::TransportCommand;
+use mush_core::transport::command::{Command, MidiCommand};
 use mush_core::update::{EngineUpdate, MidiUpdate};
 use mush_core::zmq_client::ZmqSubscriber;
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
 use nu_protocol::{LabeledError, Signature, Span, Type, Value};
-
-use crate::MidiPlugin;
 
 pub struct Ports;
 
@@ -49,7 +48,7 @@ impl SimplePluginCommand for Ports {
                 .await
                 .map_err(|e| LabeledError::new(e.to_string()))?;
             client
-                .send_command(&TransportCommand::MidiDevices)
+                .send_command(&Command::Midi(MidiCommand::PortList))
                 .await
                 .map_err(|e| LabeledError::new(e.to_string()))?;
             Ok::<_, LabeledError>(sub.recv_update().await)

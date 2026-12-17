@@ -1,4 +1,4 @@
-use mush_core::transport::TransportCommand;
+use mush_core::transport::{Command, MidiCommand};
 use mush_core::update::{EngineUpdate, MidiUpdate};
 use mush_core::zmq_client::ZmqSubscriber;
 use mush_midi_codec::Style;
@@ -179,7 +179,7 @@ impl PluginCommand for Monitor {
                 .await
                 .map_err(|e| LabeledError::new(e.to_string()))?;
             client
-                .send_command(&TransportCommand::Monitor { path })
+                .send_command(&Command::Midi(MidiCommand::Monitor { path }))
                 .await
                 .map_err(|e| LabeledError::new(e.to_string()))?;
             match sub.recv_update().await {

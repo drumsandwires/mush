@@ -1,8 +1,6 @@
-// crates/nu_plugin_midi/src/commands/save.rs
-
 use std::path::PathBuf;
 
-use mush_core::transport::TransportCommand;
+use mush_core::transport::command::{Command, FileCommand};
 use mush_core::update::{EngineUpdate, FileUpdate, MidiUpdate};
 use mush_core::zmq_client::ZmqSubscriber;
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
@@ -45,14 +43,12 @@ impl SimplePluginCommand for Save {
 
         let mut client = plugin.client.lock().expect("client lock poisoned");
 
-        // Connect subscriber, send command, and receive response all inside
-        // block_on — ZmqSubscriber::connect requires a Tokio reactor context.
         let update = plugin.rt.block_on(async {
             let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC)
                 .await
                 .map_err(|e| LabeledError::new(e.to_string()))?;
             client
-                .send_command(&TransportCommand::Save(path))
+                .send_command(&Command::File(FileCommand::Save(path)))
                 .await
                 .map_err(|e| LabeledError::new(e.to_string()))?;
             Ok::<_, LabeledError>(sub.recv_update().await)

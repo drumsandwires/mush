@@ -1,4 +1,5 @@
 use crate::MidiPlugin;
+use mush_core::transport::{Command, MidiCommand};
 use mush_core::transport::{MidiEvent, TransportCommand};
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
 use nu_protocol::{LabeledError, Signature, Span, Type, Value};
@@ -44,14 +45,14 @@ impl SimplePluginCommand for Play {
                 let event = midi_event_from_value(val)?;
                 plugin
                     .rt
-                    .block_on(client.send_command(&TransportCommand::QueueEvent(event)))
+                    .block_on(client.send_command(&Command::Midi(MidiCommand::QueueEvent(event))))
                     .map_err(|e| LabeledError::new(e.to_string()))?;
             }
         }
 
         plugin
             .rt
-            .block_on(client.send_command(&TransportCommand::Play))
+            .block_on(client.send_command(&Command::Transport(TransportCommand::Play)))
             .map_err(|e| LabeledError::new(e.to_string()))?;
 
         // Play is fire-and-forget — conductor emits AudioUpdate::TransportStarted,

@@ -1,6 +1,4 @@
-// crates/nu_plugin_midi/src/commands/record.rs
-
-use mush_core::transport::TransportCommand;
+use mush_core::transport::command::{Command, MidiCommand};
 use mush_core::update::{EngineUpdate, MidiUpdate};
 use mush_core::zmq_client::ZmqSubscriber;
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
@@ -50,19 +48,15 @@ impl SimplePluginCommand for Record {
 
         let mut client = plugin.client.lock().expect("client lock poisoned");
 
-        // Connect subscriber, send command, and loop for confirmation all
-        // inside block_on — ZmqSubscriber::connect requires a Tokio reactor.
         plugin.rt.block_on(async {
             let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC)
                 .await
                 .map_err(|e| LabeledError::new(e.to_string()))?;
             client
-                .send_command(&TransportCommand::Record { start: true, path })
+                .send_command(&Command::Midi(MidiCommand::Record { start: true, path }))
                 .await
                 .map_err(|e| LabeledError::new(e.to_string()))?;
 
-            // Loop until RecordStarted confirmation — skip unrelated updates
-            // that may have been in flight from a prior command.
             loop {
                 match sub.recv_update().await {
                     Some(EngineUpdate::Midi(MidiUpdate::RecordStarted)) => {

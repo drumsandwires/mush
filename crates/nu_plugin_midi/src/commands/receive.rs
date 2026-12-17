@@ -1,5 +1,5 @@
 use crate::MidiPlugin;
-use mush_core::transport::TransportCommand;
+use mush_core::transport::command::{Command, MidiCommand};
 use mush_core::update::{EngineUpdate, MidiUpdate};
 use mush_core::zmq_client::ZmqSubscriber;
 use nu_plugin::{EvaluatedCall, PluginCommand};
@@ -37,16 +37,8 @@ impl PluginCommand for Receive {
                 Some('t'),
             )
             .input_output_types(vec![
-                // Standalone: no pipeline input
-                (
-                    Type::Nothing,
-                    Type::List(Box::new(Type::Record(vec![].into()))),
-                ),
-                // Chained from `midi send --receive`: trigger token
-                (
-                    Type::Nothing,
-                    Type::List(Box::new(Type::Record(vec![].into()))),
-                ),
+                (Type::Nothing, Type::List(Box::new(Type::Record(vec![].into())))),
+                (Type::Nothing, Type::List(Box::new(Type::Record(vec![].into())))),
             ])
     }
 
@@ -63,12 +55,10 @@ impl PluginCommand for Receive {
 
         let count: Option<i64> = call.get_flag("count")?;
         let timeout_ns: Option<i64> = call.get_flag("timeout")?;
-
         let count = count.map(|n| n as usize);
         let timeout = timeout_ns.map(|ns| std::time::Duration::from_nanos(ns as u64));
 
         let mut client = plugin.client.lock().expect("client lock poisoned");
-
         let signals = engine.signals().clone();
         let ctx = plugin.ctx.clone();
         let head = call.head;
@@ -79,14 +69,12 @@ impl PluginCommand for Receive {
                 let mut sub = ZmqSubscriber::connect_ready(&ctx, mush_core::addrs::PUB_INPROC)
                     .await
                     .map_err(|e| LabeledError::new(e.to_string()))?;
-
                 client
-                    .send_command(&TransportCommand::Receive { count, timeout })
+                    .send_command(&Command::Midi(MidiCommand::Receive { count, timeout }))
                     .await
                     .map_err(|e| LabeledError::new(e.to_string()))?;
 
                 let mut events: Vec<Value> = Vec::new();
-
                 loop {
                     if signals.interrupted() {
                         break;
@@ -112,7 +100,6 @@ impl PluginCommand for Receive {
                         Some(_) => continue,
                     }
                 }
-
                 Ok(events)
             })
             .map(|events| {

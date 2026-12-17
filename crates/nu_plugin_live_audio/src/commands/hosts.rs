@@ -1,9 +1,9 @@
 use crate::AudioPlugin;
+use mush_core::transport::command::{AudioCommand, Command};
 use mush_core::update::{AudioUpdate, EngineUpdate};
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
 use nu_protocol::{LabeledError, Signature, Span, Type, Value};
 
-use mush_core::transport::command::{AudioCommand, Command};
 pub struct Hosts;
 
 impl SimplePluginCommand for Hosts {
