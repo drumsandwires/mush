@@ -297,7 +297,7 @@ Cleanup to land with the refactor:
   `EventDispatched` also cannot represent CC or pitch bend.
 - Validate BPM in the Transport handler. `(bpm * 1000.0) as u64` turns negative
   or NaN into 0.
-- Make `play` and `stop` define playhead behaviour (cause of #82).
+- Load resets to 0 via seek(0, ..) and stops playback (D26, #82)
 
 ---
 

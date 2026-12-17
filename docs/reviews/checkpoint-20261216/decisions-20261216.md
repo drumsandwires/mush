@@ -38,6 +38,7 @@ Status values:
 | D23 | Wire format is MessagePack default config. Append-only variants, fixed field order, decode failures logged. | Settled | #164, #163 | Verified against rmp-serde docs. Decode failures are silent today (#164). `send_command` sends a bare `TransportCommand` (#163) |
 | D24 | No wildcard arms when matching command or update enums. | Proposed | #168 | Enforce with `clippy::wildcard_enum_match_arm` on engine, Conductor and ux modules. `live_view.rs` violates it |
 | D25 | Adding a command to an existing engine is the primary extension path. | Settled | | See DESIGN.md. Step 3 is in `conductor.rs` until extraction |
+| D26 | v1.0 transport semantics (single-track): `Play` resumes from the current position. `Stop` halts and keeps the position. Load installs the new timeline, stops playback and resets to 0 via `seek(0, &timeline)`. Pause, rewind, fast-forward, go-to-start and go-to-end are v1.0+. | Settled, not implemented | #82 | `Seek(0)` covers rewind at v1.0. Do the reset in Transport when it installs the timeline (D7). Until then, at the load site in the Conductor |
 
 ## Cleanup not tied to a decision
 
