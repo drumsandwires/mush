@@ -1,0 +1,31 @@
+' docs/diagrams/mush_play_sequence.puml
+@startuml mush_play_sequence
+title Play (target architecture)
+
+actor User
+participant Shell
+participant Conductor
+participant "Transport\n(task)" as T
+participant "Clock callback\n(RT)" as C
+participant "MIDI output thread\n(RT)" as M
+participant Ux
+
+User -> Shell : play
+Shell -> Conductor : Command::Transport(Play)
+Conductor -> T : TransportCommand::Play
+T -> C : start Clock (cpal stream)
+T --> Ux : Started / Status (broadcast)
+Ux --> Shell : EngineUpdate (ZMQ PUB)
+Shell --> User : status
+
+loop each audio buffer
+  C -> M : RtQueue push (3-byte messages)
+  M -> M : pop, write to MIDI port
+  M --> Ux : EventDispatched (dispatched_queue, then broadcast)
+end
+
+note over C, M
+  RT rules: no allocation, no locks.
+  Faults go to diag_queue.
+end note
+@enduml

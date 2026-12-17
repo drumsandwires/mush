@@ -1,6 +1,7 @@
 # Conductor CSP Architecture
 
 ## Status
+
 Draft — under active design as part of #134.
 
 ## Overview
@@ -38,8 +39,8 @@ not call each other directly. All coordination is through channels.
             │ tick                                     │
      ┌──────┴──────┐                                   │
      ▼             ▼                                   │
-┌─────────┐  ┌───────────┐                            │
-│  MIDI   │  │   Audio   │────────────────────────────┘
+┌─────────┐  ┌───────────┐                             │
+│  MIDI   │  │   Audio   │─────────────────────────────┘
 │ Engine  │  │  Engine   │
 └─────────┘  └───────────┘
 ```
@@ -49,6 +50,7 @@ not call each other directly. All coordination is through channels.
 ## Engines
 
 ### Transport Engine
+
 Owns the clock, the cpal callback, RT priority elevation, sample position
 counter, BPM, and the tick bus. No other engine owns time. `Play`, `Stop`,
 `Seek`, and `SetBpm` are handled here.
@@ -57,20 +59,24 @@ This is the single RT boundary in the system. All RT rules apply to the
 Transport engine thread only.
 
 ### MIDI Engine
+
 Owns MIDI port enumeration, input/output handles, event scheduling,
 recording, monitoring, and real-time send. Schedules events against ticks
 received from the Transport engine. Does not own the clock.
 
 ### Audio Engine
+
 Owns audio host and device enumeration. Renders into buffers provided by
 the Transport engine. Does not own the clock.
 
 ### File Engine
+
 Owns all format I/O — `.mid`, `.mudl`. Neither the MIDI nor Audio engine
 touches the filesystem directly. The File engine calls into
 `midi::serial::{load, save}` as an implementation detail.
 
 ### Ux Engine
+
 Owns subscriptions, the live view TUI, sinks, and shell integration.
 Receives all `EngineUpdate` output from the other engines and routes it
 to subscribers. Receives `UxCommand` through the standard Conductor
@@ -81,6 +87,7 @@ routing path — the shell does not talk to the Ux engine directly.
 ## Channel Model
 
 Each engine has:
+
 - **Inbox** — `tokio::sync::mpsc::Receiver<EngineCommand>` where
   `EngineCommand` is the engine-specific variant of `Command`
   (e.g. `MidiCommand`, `AudioCommand`, `TransportCommand`).
@@ -143,22 +150,22 @@ are initiated when the clock is stopped.
 
 ## Startup Sequence
 
-At MVP the Conductor starts first. The shell connects via ZMQ after the
+At v1.0 the Conductor starts first. The shell connects via ZMQ after the
 Conductor is running. There is no "start if not running" logic in the
-Conductor — that is a shell-layer concern for post-MVP.
+Conductor — that is a shell-layer concern for post-v1.0.
 
 ---
 
 ## Decisions
 
-| # | Decision |
-|---|---|
-| 1 | Timeline access from File engine is a clone — no shared reference, no read lock |
-| 2 | `MidiCommand::Send` is `Vec<u8>` until `mush-core::midi::types::MidiMessage` is defined in a dedicated PR |
-| 3 | Ux engine receives `UxCommand` through the standard Conductor routing path |
-| 4 | Transport engine is the single RT boundary — MIDI and Audio engines are not RT-elevated |
-| 5 | `Play`, `Stop`, `Seek`, `SetBpm` are `TransportCommand` variants — not owned by MIDI or Audio |
-| 6 | CSP over Actor model — fixed topology, RT boundary constraints, no framework needed |
+| #   | Decision                                                                                                  |
+| --- | --------------------------------------------------------------------------------------------------------- |
+| 1   | Timeline access from File engine is a clone — no shared reference, no read lock                           |
+| 2   | `MidiCommand::Send` is `Vec<u8>` until `mush-core::midi::types::MidiMessage` is defined in a dedicated PR |
+| 3   | Ux engine receives `UxCommand` through the standard Conductor routing path                                |
+| 4   | Transport engine is the single RT boundary — MIDI and Audio engines are not RT-elevated                   |
+| 5   | `Play`, `Stop`, `Seek`, `SetBpm` are `TransportCommand` variants — not owned by MIDI or Audio             |
+| 6   | CSP over Actor model — fixed topology, RT boundary constraints, no framework needed                       |
 
 ---
 
@@ -166,10 +173,10 @@ Conductor — that is a shell-layer concern for post-MVP.
 
 1. ✅ Module layout matches proposed structure
 2. ✅ `Command` enum and per-engine command types defined
-3. ⬜ Engine interfaces (inbox/outbox types) defined in code
-4. ⬜ Timeline bus representation finalised
-5. ⬜ RT boundary contract enforced by type (not just convention)
-6. ⬜ Transport engine extracted end-to-end as proof of concept
+3. ✅ Engine interfaces (inbox/outbox types) defined in code
+4. ✅ Timeline bus representation finalised
+5. ✅ RT boundary contract enforced by type (not just convention)
+6. ✅ Transport engine extracted end-to-end as proof of concept
 7. ⬜ MIDI engine extracted
 8. ⬜ Audio engine extracted
 9. ⬜ File engine extracted

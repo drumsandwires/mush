@@ -23,7 +23,7 @@ use crate::midi::input::InputEvent;
 
 /// Maximum number of events the pre-roll buffer holds before autosave.
 ///
-/// TODO: make this configurable via `ConductorConfig` post-MVP.
+/// TODO: make this configurable via `ConductorConfig` post-v1.0.
 pub const PRE_ROLL_CAPACITY: usize = 65_536;
 
 /// The pre-roll buffer.

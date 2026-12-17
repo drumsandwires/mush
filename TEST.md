@@ -559,9 +559,9 @@ See mask task `tokio-console` and open investigation notes in `main.rs`.
 
 ---
 
-### 5.2 MVP Command Surface (9.0)
+### 5.2 v1.0 Command Surface (9.0)
 
-The following procedures cover the full MVP command surface defined in
+The following procedures cover the full v1.0 command surface defined in
 section 9.0. Each procedure notes which shells it applies to and whether
 a virtual device is required.
 
@@ -1124,7 +1124,7 @@ load assertion.
 
 **Tier:** I + P
 
-**Status:** 🔮 Planned — audio device selection not yet implemented at MVP.
+**Status:** 🔮 Planned — audio device selection not yet implemented at v1.0.
 
 ---
 

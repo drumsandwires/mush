@@ -4,7 +4,7 @@ skinparam defaultFontName "JetBrains Mono"
 skinparam defaultFontSize 12
 top to bottom direction
 
-package "mish-shell binary (MVP — same pattern for mash · mush · nu_plugin_midi)" {
+package "mish-shell binary (v1.0 — same pattern for mash · mush · nu_plugin_midi)" {
 
     package "Control Layer" {
         component [Shell REPL\nReedline · or Nushell plugin interface] as SHELL
@@ -67,7 +67,7 @@ package "mish-shell binary (MVP — same pattern for mash · mush · nu_plugin_m
 }
 
 note bottom
-  Post-MVP Model A: extract TheConductor into mush-conductor binary.
+  Post-v1.0 Model A: extract TheConductor into mush-conductor binary.
   Change ZmqClient addresses from inproc:// to tcp://5252/5253.
   No other code changes required.
 end note
