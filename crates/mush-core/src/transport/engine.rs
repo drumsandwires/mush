@@ -126,13 +126,14 @@ impl TransportEngine {
         debug!("clock stopped");
     }
 
+    #[cfg(test)]
     pub(crate) fn clock_is_running(&self) -> bool {
         self.clock.is_some()
     }
 
-    /// Current BPM.
-    pub(crate) fn bpm(&self) -> f64 {
-        self.state.bpm()
-    }
+    // #[cfg(test)]
+    // /// Current BPM.
+    // pub(crate) fn bpm(&self) -> f64 {
+    //     self.state.bpm()
+    // }
 }
-

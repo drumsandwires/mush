@@ -389,7 +389,6 @@ pub fn dispatch_events<P>(
 mod tests {
     use super::*;
     use crate::transport::timeline::TimelineEvent;
-    use crossbeam::queue::ArrayQueue;
     use std::sync::atomic::AtomicUsize;
 
     /// Minimal payload: either a MIDI note-on or a non-MIDI marker.
