@@ -1,10 +1,11 @@
+' docs/diagrams/mush_architecture.puml
 @startuml mush_architecture
 
 skinparam defaultFontName "JetBrains Mono"
 skinparam defaultFontSize 12
-top to bottom direction
+' top to bottom direction
 
-title mush — Architecture (v1.0 · single binary pattern)
+title mush — Architecture (v1.0 · single binary pattern · target, refactor in progress)
 
 package "UI Layer" {
     component [Shell REPL\nReedline · or Nushell plugin interface] as SHELL
@@ -12,7 +13,8 @@ package "UI Layer" {
 
 package "Codec / IO" {
     component [mush-midi-codec\nMIDI message CLI parser/formatter] as CODEC
-    component [mudld\n.mid ↔ .mudl (KDL) codec] as MUDLD
+    component [mudld\n.mudl (KDL) codec] as MUDLD
+    component [midi::serial (mush-core)\ntimeline ↔ .mid via midly] as SERIAL
 }
 
 package "Transport Layer — ZMQ inproc" {
@@ -21,20 +23,27 @@ package "Transport Layer — ZMQ inproc" {
 }
 
 package "Conductor Layer — Tokio Runtime" {
-    component [Conductor\ntokio::select! loop] as COND
+    component [Conductor\nroutes Command to engine inboxes\nstarts and stops engines] as COND
+}
+
+package "Engines — tokio tasks (non-RT)\ninbox: mpsc · outbox: broadcast<EngineUpdate>" {
+    component [Transport engine\nowns clock · BPM · playhead · timeline] as TE
+    component [MIDI engine\nports · capture · pre-roll · record buffer] as ME
+    component [Audio engine\nhost/device selection · TBD] as AE
+    component [File engine\nload · save · format by extension] as FE
+    component [Ux engine\nsubscribers · fan-out · ZMQ publish] as UX
     component [Subscription · SubscriptionHandle\nmpsc — in-process] as SUB
 }
 
 package "Transport State — Arc<TransportState>" {
-    component [playhead · is_playing\nbpm · timeline · next_event_idx] as TS
+    component [playhead · is_playing · is_recording\nbpm_milli · next_event_idx\n(atomics shared with RT)] as TS
 }
 
-package "RT Layer" {
+package "RT Layer — no alloc · no locks" {
     component [Clock\ncpal callback · software fallback] as CLK
-    component [MidiEngine\nhi-pri thread] as ME
-    component [MidiEngineRt\nSCHED_FIFO] as MERT
-    component [AudioEngine\nTBD] as AE
-    component [crossbeam::ArrayQueue\nMidiEvent] as LFQ
+    component [MidiEngineRt\nMIDI output thread · SCHED_FIFO] as MERT
+    component [RtQueue of 3 Byte MIDI messages\ncrossbeam::ArrayQueue] as LFQ
+    component [diag_queue\nRtQueue of DiagEvent] as DQ
 }
 
 package "Hardware" {
@@ -48,47 +57,63 @@ note as N1
   mush-shell exposes both.
   nu_plugin_midi and nu_plugin_live_audio follow the same pattern
   with Nushell plugin interface in place of Reedline REPL.
+  Engines never call each other directly; they send messages.
 end note
 
 ' send command path
 SHELL -d-> CODEC : raw input
-CODEC -d-> ZMQC  : MidiEvent
+CODEC -d-> ZMQC  : Command::Midi(Send)
 
 ' Command path — downward
-SHELL -d-> ZMQC : TransportCommand
+SHELL -d-> ZMQC : Command
 ZMQC  -d-> ZMQS : DEALER→ROUTER inproc
-ZMQS  -d-> COND : TransportCommand
+ZMQS  -d-> COND : Command
 
-' Conductor dispatch
-COND -d-> TS    : write atomics
-COND -d-> ME    : LoadMidi · QueueEvent
-COND -d-> CLK   : Play · Stop · Seek · SetBpm
-COND -d-> MUDLD : load · save
+' Conductor routing to engine inboxes
+COND -d-> TE : TransportCommand
+COND -d-> ME : MidiCommand
+COND -d-> AE : AudioCommand
+COND -d-> FE : FileCommand
+COND -d-> UX : UxCommand
+
+' Engine-to-engine messages (target, D7)
+ME -r-> TE : recorded events
+FE -r-> TE : loaded timeline
+TE -r-> FE : timeline snapshot (save)
+FE -d-> MUDLD  : .mudl
+FE -d-> SERIAL : .mid
 
 ' RT execution path
+TE   -d-> TS   : write atomics
+TE   -d-> CLK  : start · stop (owns cpal stream)
 TS   -d-> CLK  : read atomics
-CLK  -d-> LFQ  : push MidiEvent
-LFQ  -d-> MERT : pop MidiEvent
+CLK  -d-> LFQ  : push [u8;3]
+LFQ  -d-> MERT : pop
 MERT -u-> TS   : read playhead
 CLK  -d-> AI   : audio I/O
-CLK  -r-> AE   : TBD
 MERT -d-> MI   : send MIDI bytes
+ME   -d-> MERT : output (via queue) 
+CLK  -d-> DQ   : DiagEvent
+MERT -d-> DQ   : DiagEvent
+DQ   -u-> COND : drain (moves to a non-RT engine, step 10)
 
 ' Status path — upward
-CLK  -u-> COND : AudioUpdate · mpsc
-ME   -u-> COND : MidiUpdate · mpsc
+TE -u-> UX : TransportUpdate · broadcast
+ME -u-> UX : MidiUpdate · broadcast
+AE -u-> UX : AudioUpdate · broadcast
+FE -u-> UX : FileUpdate · broadcast
 
-' Conductor fan-out — upward
-COND -u-> ZMQS : EngineUpdate
-ZMQS -u-> ZMQC : EngineUpdate · PUB inproc
+' Fan-out — upward
+UX   -u-> ZMQS  : EngineUpdate
+ZMQS -u-> ZMQC  : EngineUpdate · PUB inproc
 ZMQC -u-> SHELL : EngineUpdate
-COND -r-> SUB  : EngineUpdate · mpsc
+UX   -r-> SUB   : EngineUpdate · mpsc (32)
 SUB  -u-> SHELL : EngineUpdate · SubscriptionHandle
 
 note bottom
   Post-v1.0 Model A: extract Conductor into mush-server binary.
   Change ZMQ inproc:// → tcp://5252/5253.
-  No other code changes required.
+  Shells that call Conductor directly (plugins) must also change.
 end note
 
 @enduml

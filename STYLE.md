@@ -61,18 +61,9 @@ cliprs crates/mush-core/src/path/to/file.rs
 - Confirm before committing or pushing
 - Minimal diffs only — do not rewrite what isn't changing
 
-### Diff format
-Use diffs in patch format for agreed changes so they can be applied from
-the command line. Use code snippets when demonstrating a concept.
-```diff
---- a/crates/mush-core/src/file.rs
-+++ b/crates/mush-core/src/file.rs
-@@ -N,M +N,M @@
- context
--removed
-+added
- context
-```
+### Updates
+Give partial updates (the changed section with enough context to place it).
+Give full files only on request.
 
 ### Shell commands
 Use `fish` shell syntax, not `bash`.
@@ -89,11 +80,7 @@ Format: **What / Why / How / Hmm... / Nope**
 Wrap in a markdown fence so they can be copy-pasted directly.
 
 ### Code examples
-Always use fenced code blocks with a `title=` attribute:
-~~~
-```rust title="crates/mush-core/src/example.rs"
-// code
-```
-~~~
-
-Intentionally broken code uses ` ```rust,compile_fail `.
+Fenced code blocks carry a `title=` attribute and repeat the file name as a
+comment on the first line, because titles do not always render.
+Markdown documents are always fenced. Intentionally broken code uses
+`rust,compile_fail`.
