@@ -39,8 +39,8 @@ not call each other directly. All coordination is through channels.
             │ tick                                     │
      ┌──────┴──────┐                                   │
      ▼             ▼                                   │
-┌─────────┐  ┌───────────┐                            │
-│  MIDI   │  │   Audio   │────────────────────────────┘
+┌─────────┐  ┌───────────┐                             │
+│  MIDI   │  │   Audio   │─────────────────────────────┘
 │ Engine  │  │  Engine   │
 └─────────┘  └───────────┘
 ```
@@ -151,9 +151,9 @@ are initiated when the clock is stopped.
 
 ## Startup Sequence
 
-At MVP the Conductor starts first. The shell connects via ZMQ after the
+At v1.0 the Conductor starts first. The shell connects via ZMQ after the
 Conductor is running. There is no "start if not running" logic in the
-Conductor — that is a shell-layer concern for post-MVP.
+Conductor — that is a shell-layer concern for post-v1.0.
 
 ---
 

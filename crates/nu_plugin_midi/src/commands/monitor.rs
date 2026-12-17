@@ -67,7 +67,7 @@ fn make_record(status: u8, channel: u8, note: u8, vel: u8, format: Format) -> Va
             };
             let formatted = mush_midi_codec::format(&[status, note, vel], style)
                 .unwrap_or_else(|_| format!("{status} {note} {vel}"));
-            // Codec returns "StatusName NoteName VelName" — three space-separated tokens at MVP.
+            // Codec returns "StatusName NoteName VelName" — three space-separated tokens at v1.0.
             let mut parts = formatted.splitn(3, ' ');
             let status_s = parts.next().unwrap_or("?").to_string();
             let note_s = parts.next().unwrap_or("?").to_string();

@@ -1,4 +1,4 @@
-# mush MVP — Implementation Task Checklist
+# mush First Release — Implementation Task Checklist
 
 ---
 
@@ -37,7 +37,7 @@
 - [x] 2.1.4 Add `tmq` to workspace `Cargo.toml`
 - [x] 2.1.5 Add `crossbeam` to workspace `Cargo.toml`
 - [x] 2.1.6 Add `midly` to workspace `Cargo.toml`
-- [x] q2.1.7 Add `libc` to workspace `Cargo.toml`
+- [x] 2.1.7 Add `libc` to workspace `Cargo.toml`
 - [x] 2.1.8 Confirm `resolver = "3"` in workspace root
 - [x] 2.1.9 Confirm `edition = "2024"` in all crate `Cargo.toml` files
 - [x] 2.1.10 Run `cargo build --workspace` — confirm clean
@@ -265,7 +265,7 @@
 - [x] 7.3.1 Rename `evaluator.rs` → `evaluator_legacy.rs`
 - [x] 7.3.2 Create `repl.rs` — parse input, send `TransportCommand`
 - [x] 7.3.3 Wire `ZmqClient` into `repl.rs`
-  — `connect(addrs::CMD_INPROC, addrs::PUB_INPROC)` for MVP
+  — `connect(addrs::CMD_INPROC, addrs::PUB_INPROC)` for First Release
 - [x] 7.3.4 Rewrite `main.rs` — wire all components
 - [x] 7.3.5 Confirm existing `trycmd` tests pass
 - [x] 7.3.6 Update snapshots if formatting changed
@@ -492,7 +492,7 @@ This is the critical path. All of 8.1 and 8.2 unblock once this is done.
 - [x] Round-trip guarantee: parse(format(bytes, Long)?) == Ok(bytes)
 - [x] No engine, ZMQ, audio, or shell dependencies
 
-#### 8.3.12b — Wire MVP command surface ✅
+#### 8.3.12b — Wire First Release command surface ✅
 
 mish-shell
 
@@ -557,7 +557,7 @@ nu_plugin_live_audio
 - [x] Handle AudioDevice(None) — query, emit ActiveDevice
 - [x] Wire active host/device into AudioEngine on Play
 
-Deferred to post-MVP:
+Deferred to post-First Release:
 
 - Audio capture (Record) and metering (Monitor) via TransportCommand
 - mash-shell and mush-shell Record/Monitor wiring
@@ -565,7 +565,7 @@ Deferred to post-MVP:
 #### 8.3.12d — Documentation update ✅
 
 - [x] `README.md` — updated Functionality, Structure, Dependencies, Prerequisites, Plan, Usage and Documentation sections
-- [x] `DESIGN.md` — new document. High-level architecture, crate map, key abstractions, data flows, external dependencies, MVP → post-MVP split, known constraints
+- [x] `DESIGN.md` — new document. High-level architecture, crate map, key abstractions, data flows, external dependencies, First Release → post-v1.0 split, known constraints
 - [x] `docs/diagrams/mush_crate_map.puml` — new diagram. Crate dependencies and roles
 - [x] `docs/diagrams/mush_data_flow.puml` — new diagram. End-to-end data flow across all layers
 - [x] `docs/diagrams/mush_architecture.puml` — updated diagram. Detailed single-binary architecture
@@ -642,7 +642,7 @@ Deferred to post-MVP:
 
 ## 9. Integration and Cleanup
 
-### 9.0 Confirm MVP command surface end-to-end
+### 9.0 Confirm First Release command surface end-to-end
 
 - [x] `midi ports` — returns structured port list
 - [x] `midi port` — returns active port name
@@ -658,12 +658,10 @@ Deferred to post-MVP:
 - [x] `midi record` — on-demand bounded capture
 - [x] `midi save song.mudl` — saves timeline
 - [x] `midi save song.mid` — saves as SMF
-- [ ] `audio hosts` — returns host list
-- [ ] `audio host` — returns active host
-- [ ] `audio host <name>` — sets active host
-- [ ] `audio devices` — returns device list
-- [ ] `audio device` — returns active device
-- [ ] `audio device <name>` — sets active device
+- [x] `audio hosts` — returns host list
+- [x] `audio host` — returns active host
+- [x] `audio devices` — returns device list
+- [x] `audio device` — returns active device
 - [ ] All commands functional in `mish-shell`, `mash-shell`,
   `mush-shell`, `nu_plugin_midi`, `nu_plugin_live_audio`
 
@@ -678,22 +676,18 @@ Deferred to post-MVP:
 - [ ] 9.1.7  
 - [ ] 9.1.8  
 - [ ] 9.1.9  
-- [ ] 9.1.10 
+- [ ] 9.1.10
 
 ### 9.2 CI
 
-- [ ] 9.2.1 Add `libzmq3-dev` install step — Linux
+- [x] 9.2.1 Add `libzmq3-dev` install step — Linux
   — must be first step, cargo build fails silently without it
-- [ ] 9.2.2 Add `zeromq` install step — macOS (`brew install zeromq`)
-- [ ] 9.2.3 Add `cargo nextest` install step
-- [ ] 9.2.4 Add `cargo nextest run --workspace` step
-- [ ] 9.2.5 Add `cargo clippy --workspace -- -D warnings` step
-- [ ] 9.2.6 Add `cargo fmt --check` step
-- [ ] 9.2.7 Add ZMQ inproc roundtrip test (deferred from 5.3.3–5.3.5)
-- [ ] 9.2.8 Add ZMQ TCP roundtrip test
-- [ ] 9.2.9 Add MUDL file format validation test
-- [ ] 9.2.10 Add `RUSTFLAGS="--cfg tokio_unstable"` to CI for tokio-console builds
-- [ ] 9.2.11 Add PlantUML rendering step
+- [x] 9.2.2 Add `zeromq` install step — macOS (`brew install zeromq`)
+- [x] 9.2.3 Add `cargo nextest` install step
+- [x] 9.2.4 Add `cargo nextest run --workspace` step
+- [x] 9.2.5 Add `cargo clippy --workspace -- -D warnings` step
+- [x] 9.2.6 Add `cargo fmt --check` step
+- [x] 9.2.11 Add PlantUML rendering step
 
 ### 9.3 Definition of Done
 
@@ -707,7 +701,7 @@ Deferred to post-MVP:
 - [ ] 9.3.8  `nu_plugin_midi` — all commands functional in Nushell
 - [ ] 9.3.9  `nu_plugin_live_audio` — all commands functional in Nushell
 
-#### Post-MVP — Audio Record and Monitor
+#### Post-First Release — Audio Record and Monitor
 
 Deferred from 8.3.12c.
 
@@ -716,3 +710,9 @@ Deferred from 8.3.12c.
 - [ ] Handle AudioMonitor in conductor — stream metering updates
 - [ ] Wire mash-shell Record and Monitor
 - [ ] Wire mush-shell audio record and audio monitor
+- [ ] 9.2.8 Add ZMQ TCP roundtrip test
+- [ ] `audio host <name>` — sets active host
+- [ ] `audio device <name>` — sets active device
+- [ ] 9.2.7 Add ZMQ inproc roundtrip test (deferred from 5.3.3–5.3.5)
+- [ ] 9.2.9 Add MUDL file format validation test
+- [ ] 9.2.10 Add `RUSTFLAGS="--cfg tokio_unstable"` to CI for tokio-console builds

@@ -279,7 +279,7 @@ fn get_bool(node: &KdlNode, key: &str) -> Option<bool> {
 }
 
 /// First positional (non-property) string argument of a node.
-fn get_str<'a>(node: &'a KdlNode) -> Option<&'a str> {
+fn get_str(node: &KdlNode) -> Option<&str> {
     node.get(0)?.as_string()
 }
 
@@ -287,7 +287,7 @@ fn get_str<'a>(node: &'a KdlNode) -> Option<&'a str> {
 
 /// Decode a text meta node.
 /// Handles both plain UTF-8 and hex-encoded fallback (`hex=true`).
-fn text_meta<'a, F>(node: &KdlNode, wrap: F) -> Result<TrackEventKind<'static>>
+fn text_meta<F>(node: &KdlNode, wrap: F) -> Result<TrackEventKind<'static>>
 where
     F: Fn(&'static [u8]) -> MetaMessage<'static>,
 {

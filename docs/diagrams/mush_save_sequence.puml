@@ -1,0 +1,21 @@
+' docs/diagrams/mush_save_sequence.puml
+@startuml mush_save_sequence
+title Save (target architecture, D7 and D21)
+
+actor User
+participant Shell
+participant Conductor
+participant "File\n(task)" as F
+participant "Transport\n(task)" as T
+participant Ux
+
+User -> Shell : save song.mudl
+Shell -> Conductor : Command::File(Save(path))
+Conductor -> F : FileCommand::Save(path)
+F -> T : request timeline snapshot
+T --> F : snapshot (events, ticks_per_beat, tempo map)
+F -> F : choose format by extension\nmidly for .mid, mudld for .mudl
+F --> Ux : FileUpdate::SaveAck(path)
+Ux --> Shell : EngineUpdate
+Shell --> User : saved
+@enduml

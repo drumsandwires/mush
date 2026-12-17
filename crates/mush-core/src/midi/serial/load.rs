@@ -72,7 +72,7 @@ fn smf_to_timeline(
     (events, ticks_per_beat)
 }
 
-//// Build a sample-accurate timeline from raw MIDI bytes.
+/// Build a sample-accurate timeline from raw MIDI bytes.
 ///
 /// # Arguments
 /// - `bytes`       — raw contents of a .mid file
@@ -84,7 +84,6 @@ fn smf_to_timeline(
 /// - sorted `Vec<TimelineEvent>` ready for linear dispatch
 /// - the tick resolution (ticks-per-beat) from the file header,
 ///   for use when re-exporting to `.mid` or `.mudl`
-
 // Refactor `load_midi_bytes` to delegate to `smf_to_timeline`.
 pub fn load_midi_bytes(
     bytes: &[u8],
@@ -95,12 +94,14 @@ pub fn load_midi_bytes(
     Ok(smf_to_timeline(smf, sample_rate, initial_bpm))
 }
 
+type LoadedMudl = (Vec<TimelineEvent<MidiPayload>>, u16);
+
 /// Load a `.mudl` KDL file and build its timeline.
 pub fn load_mudl(
     path: &Path,
     sample_rate: u32,
     initial_bpm: f64,
-) -> Result<(Vec<TimelineEvent<MidiPayload>>, u16), Box<dyn std::error::Error>> {
+) -> Result<LoadedMudl, Box<dyn std::error::Error>> {
     let text = std::fs::read_to_string(path)?;
     let doc: kdl::KdlDocument = text.parse()?;
     let smf = mudld::kdl_to_smf(&doc)?;
@@ -178,7 +179,7 @@ impl TempoMap {
 }
 
 /// Convert a midly MidiMessage to an EventPayload.
-/// Returns None for messages we do not handle at MVP.
+/// Returns None for messages we do not handle at v1.0.
 fn midi_message_to_payload(channel: u8, message: MidiMessage) -> Option<MidiPayload> {
     let bytes = match message {
         MidiMessage::NoteOn { key, vel } => [STATUS_NOTE_ON | channel, key.as_int(), vel.as_int()],

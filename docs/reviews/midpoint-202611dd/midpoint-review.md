@@ -1,6 +1,6 @@
 # Project Mid-Point Review
 
-Here are the revised MVP requirements at mid-point project review. 
+Here are the revised v1.0 requirements at mid-point project review. 
 
 ## Architecture
 
@@ -11,7 +11,7 @@ skinparam defaultFontName "JetBrains Mono"
 skinparam defaultFontSize 12
 top to bottom direction
 
-package "mish-shell binary (MVP — same pattern for mash · mush · nu_plugin_midi)" {
+package "mish-shell binary (v1.0 — same pattern for mash · mush · nu_plugin_midi)" {
 
     package "Control Layer" {
         component [Shell REPL\nReedline · or Nushell plugin interface] as SHELL
@@ -74,7 +74,7 @@ package "mish-shell binary (MVP — same pattern for mash · mush · nu_plugin_m
 }
 
 note bottom
-  Post-MVP Model A: extract TheConductor into mush-conductor binary.
+  Post-v1.0 Model A: extract TheConductor into mush-conductor binary.
   Change ZmqClient addresses from inproc:// to tcp://5252/5253.
   No other code changes required.
 end note
@@ -100,7 +100,7 @@ save - to file
     .mid
     .mudl
 
-Post-MVP 
+Post-v1.0 
 
 routes 
 route 
@@ -114,7 +114,7 @@ host - no arg show active/live host, with arg set active/live host
 devices - show available devices
 device - no args show active/live device, with arg set active/live device
 
-Post MVP 
+Post v1.0 
 
 load - from file
 play - play loaded file or recorded events
@@ -166,7 +166,7 @@ Findings:
 - `TimelineEvent<P>`    — made generic over payload type
                           `HasSamplePos` impl moves with it
 - `EventPayload`        — renamed `MidiPayload`, stays in `mish-midi-core`
-- `AudioPayload`        — stub in `mash-audio-core`, post-MVP
+- `AudioPayload`        — stub in `mash-audio-core`, post-v1.0
 - `Clock`               — depends on `mush-core`; keeping it in
                           `mish-midi-core` creates a circular dependency
 - `ClockArgs<P>`        — moves with `Clock`

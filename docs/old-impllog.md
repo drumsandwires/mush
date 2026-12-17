@@ -100,7 +100,7 @@ implemented in task 8. `QueueEvent` is stubbed — timeline append is
 implemented in task 7. Both variants are present now so no
 architectural changes are needed later.
 
-## MVP Deployment Model
+## v1.0 Deployment Model
 
 Each binary embeds its own `Conductor` at MVP:
 

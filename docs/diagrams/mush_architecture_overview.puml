@@ -1,0 +1,54 @@
+' docs/diagrams/mush_overview.puml
+@startuml mush_overview
+
+skinparam defaultFontName "JetBrains Mono"
+skinparam defaultFontSize 12
+top to bottom direction
+
+title mush — Overview (target)
+
+component [Shell\nREPL or Nushell plugin] as SHELL
+component [Conductor\nroutes commands] as COND
+
+package "Engines" {
+    component [Transport] as TE
+    component [MIDI] as ME
+    component [Audio] as AE
+    component [File] as FE
+    component [Ux] as UX
+}
+
+package "Real-time" {
+    component [Clock callback] as CLK
+    component [MIDI output thread] as MERT
+}
+
+component [Hardware\naudio · MIDI] as HW
+
+SHELL --> COND : Command
+COND --> TE
+COND --> ME
+COND --> AE
+COND --> FE
+COND --> UX
+
+ME --> TE : recorded events
+FE --> TE : loaded timeline
+
+TE --> CLK : start / stop
+CLK --> MERT : MIDI messages
+CLK --> HW
+MERT --> HW
+
+TE ..> UX : updates
+ME ..> UX : updates
+AE ..> UX : updates
+FE ..> UX : updates
+UX ..> SHELL : EngineUpdate
+
+note bottom
+  Solid arrows: commands and data. Dotted arrows: status updates.
+  Details: mush_architecture.puml
+end note
+
+@enduml

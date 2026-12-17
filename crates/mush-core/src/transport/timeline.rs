@@ -79,7 +79,7 @@ mod tests {
 
     #[test]
     fn timeline_sorts_by_sample_pos() {
-        let mut events = vec![
+        let mut events = [
             TimelineEvent {
                 sample_pos: 88_200,
                 payload: TestPayload,
