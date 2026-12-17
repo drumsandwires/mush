@@ -1,8 +1,9 @@
 use crate::AudioPlugin;
-use mush_core::transport::TransportCommand;
 use mush_core::update::{AudioUpdate, EngineUpdate};
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
 use nu_protocol::{LabeledError, Record, Signature, Span, SyntaxShape, Type, Value};
+
+use mush_core::transport::command::{AudioCommand, Command};
 
 pub struct Device;
 
@@ -43,12 +44,17 @@ impl SimplePluginCommand for Device {
         let name: Option<String> = call.opt(0)?;
         let is_set = name.is_some();
 
+        let cmd = match name {
+            Some(n) => Command::Audio(AudioCommand::DeviceSet(n)),
+            None => Command::Audio(AudioCommand::DeviceGet),
+        };
+
         let mut client = plugin.client.lock().expect("client lock poisoned");
         let mut handle = plugin.handle.lock().expect("handle lock poisoned");
 
         plugin
             .rt
-            .block_on(client.send_command(&TransportCommand::AudioDevice(name)))
+            .block_on(client.send_command(&cmd))
             .map_err(|e| LabeledError::new(e.to_string()))?;
 
         let update = plugin.rt.block_on(handle.recv());
