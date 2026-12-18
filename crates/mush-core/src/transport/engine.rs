@@ -77,7 +77,7 @@ impl TransportEngine {
                 TransportCommand::SetBpm(bpm) => self.state.set_bpm(bpm),
                 TransportCommand::Seek(pos) => {
                     let tl = self.timeline.read().unwrap();
-                    self.state.seek(pos, &*tl);
+                    self.state.seek(pos, &tl);
                 }
             }
         }

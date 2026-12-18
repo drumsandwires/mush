@@ -234,6 +234,7 @@ impl Conductor {
     ///
     /// # Errors
     /// Returns `Err` if either ZMQ socket fails to bind.
+    #[allow(clippy::type_complexity)]
     pub fn new(
         cmd_addr: &str,
         pub_addr: &str,
@@ -520,7 +521,7 @@ impl Conductor {
 
     async fn cmd_transp_seek(&mut self, pos: u64) {
         let tl = self.transport.timeline.read().unwrap();
-        self.transport.state.seek(pos, &*tl);
+        self.transport.state.seek(pos, &tl);
         debug!(pos, "Seek");
     }
 
@@ -835,7 +836,7 @@ impl Conductor {
                 let timestamp = event.wall_time.elapsed().as_micros() as u64;
                 *received += 1;
                 let received_so_far = *received;
-                let done = count.map_or(false, |n| received_so_far >= n);
+                let done = count.is_some_and(|n| received_so_far >= n);
 
                 self.emit_all(EngineUpdate::Midi(MidiUpdate::MessageReceived {
                     data,
@@ -1190,7 +1191,6 @@ impl Conductor {
     ///
     /// If no host has been selected, uses the first available host.
     /// Always enumerates fresh from cpal — no cache.
-
     async fn enumerate_audio_devices(&mut self) {
         match crate::audio::enumerate::enumerate_hosts_and_devices() {
             Err(e) => {
@@ -1477,6 +1477,7 @@ mod tests {
 
     const SAMPLE_RATE: u32 = 44_100;
 
+    #[allow(clippy::type_complexity)]
     fn make_conductor() -> (
         Conductor,
         RtQueue<[u8; 3]>,
