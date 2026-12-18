@@ -1,6 +1,8 @@
 use clap::{Parser, Subcommand};
 use mush_core::Response;
-use mush_core::transport::TransportCommand;
+use mush_core::transport::command::{
+    AudioCommand as CoreAudio, Command, FileCommand, MidiCommand as CoreMidi, TransportCommand,
+};
 use mush_core::zmq_client::ZmqClient;
 use mush_tracing::tracing;
 use std::path::PathBuf;
@@ -22,13 +24,11 @@ enum Domain {
         #[arg(long)]
         long: bool,
     },
-
     /// Audio commands
     Audio {
         #[command(subcommand)]
         command: AudioCommand,
     },
-
     /// MIDI commands
     Midi {
         #[command(subcommand)]
@@ -40,41 +40,32 @@ enum Domain {
 enum AudioCommand {
     /// List available audio hosts
     Hosts,
-
     /// Get or set the active audio host
     Host {
         /// Host name to select; omit to query the current host
         name: Option<String>,
     },
-
     /// List available audio devices on the active host
     Devices,
-
     /// Get or set the active audio output device
     Device {
         /// Device name to select; omit to query the current device
         name: Option<String>,
     },
-
     /// Load an audio file
     Load { path: PathBuf },
-
     /// Save the current session
     Save { path: PathBuf },
-
     /// Start audio playback
     Play,
-
     /// Start recording
     Record {
         /// Optional path to save the recording when stopped
         #[arg(short, long)]
         path: Option<PathBuf>,
     },
-
     /// Monitor live audio
     Monitor,
-
     /// Stop playback or recording
     Stop,
 }
@@ -83,38 +74,30 @@ enum AudioCommand {
 enum MidiCommand {
     /// List available MIDI ports (input, output, and thru)
     Ports,
-
     /// Show current MIDI port assignments, or set input/output port
     Port {
         #[command(subcommand)]
         direction: Option<PortDirection>,
     },
-
     /// Load a MIDI file (.mid or .mudl)
     Load { path: PathBuf },
-
     /// Save the current timeline
     Save { path: PathBuf },
-
     /// Start MIDI playback
     Play,
-
     /// Start MIDI recording
     Record {
         /// Optional path to save the recording when stopped
         #[arg(short, long)]
         path: Option<PathBuf>,
     },
-
     /// Monitor live MIDI input
     Monitor {
         /// Optional autosave path for the pre-roll buffer
         path: Option<PathBuf>,
     },
-
     /// Stop playback or recording
     Stop,
-
     /// Send a raw MIDI message
     Send {
         /// Message in symbolic or numeric form, e.g. "NoteOn C4 mf" or "0x90 0x3C 0x64"
@@ -141,7 +124,6 @@ pub async fn evaluate(client: &mut ZmqClient, input: &str) -> Response {
     if input.is_empty() {
         return Response::Empty;
     }
-
     let tokens = match shlex::split(input) {
         Some(t) => t,
         None => {
@@ -150,7 +132,6 @@ pub async fn evaluate(client: &mut ZmqClient, input: &str) -> Response {
             );
         }
     };
-
     match Cli::try_parse_from(tokens) {
         Err(e) => Response::Output(e.render().to_string()),
         Ok(cli) => dispatch(client, cli.domain).await,
@@ -175,14 +156,28 @@ async fn dispatch(client: &mut ZmqClient, command: Domain) -> Response {
 #[tracing::instrument(skip(client), fields(cmd = ?command))]
 async fn dispatch_audio(client: &mut ZmqClient, command: AudioCommand) -> Response {
     match command {
-        AudioCommand::Hosts => send(client, TransportCommand::AudioHosts).await,
-        AudioCommand::Host { name } => send(client, TransportCommand::AudioHost(name)).await,
-        AudioCommand::Devices => send(client, TransportCommand::AudioDevices).await,
-        AudioCommand::Device { name } => send(client, TransportCommand::AudioDevice(name)).await,
-        AudioCommand::Load { path } => send(client, TransportCommand::LoadMidi(path)).await,
-        AudioCommand::Save { path } => send(client, TransportCommand::Save(path)).await,
-        AudioCommand::Play => send(client, TransportCommand::Play).await,
-        AudioCommand::Stop => send(client, TransportCommand::Stop).await,
+        AudioCommand::Hosts => send(client, Command::Audio(CoreAudio::HostList)).await,
+        AudioCommand::Host { name } => {
+            let cmd = match name {
+                Some(n) => CoreAudio::HostSet(n),
+                None => CoreAudio::HostGet,
+            };
+            send(client, Command::Audio(cmd)).await
+        }
+        AudioCommand::Devices => send(client, Command::Audio(CoreAudio::DeviceList)).await,
+        AudioCommand::Device { name } => {
+            let cmd = match name {
+                Some(n) => CoreAudio::DeviceSet(n),
+                None => CoreAudio::DeviceGet,
+            };
+            send(client, Command::Audio(cmd)).await
+        }
+        AudioCommand::Load { path } => {
+            send(client, Command::File(FileCommand::LoadMidi(path))).await
+        }
+        AudioCommand::Save { path } => send(client, Command::File(FileCommand::Save(path))).await,
+        AudioCommand::Play => send(client, Command::Transport(TransportCommand::Play)).await,
+        AudioCommand::Stop => send(client, Command::Transport(TransportCommand::Stop)).await,
         AudioCommand::Record { .. } => Response::Output("audio record: not yet implemented".into()),
         AudioCommand::Monitor => Response::Output("audio monitor: not yet implemented".into()),
     }
@@ -191,41 +186,56 @@ async fn dispatch_audio(client: &mut ZmqClient, command: AudioCommand) -> Respon
 #[tracing::instrument(skip(client), fields(cmd = ?command))]
 async fn dispatch_midi(client: &mut ZmqClient, command: MidiCommand) -> Response {
     match command {
-        MidiCommand::Ports => send(client, TransportCommand::MidiDevices).await,
+        MidiCommand::Ports => send(client, Command::Midi(CoreMidi::PortList)).await,
         MidiCommand::Port { direction } => match direction {
-            None => send(client, TransportCommand::MidiPortGet).await,
+            // Unverified: which PortGet* the engine answers with PortAssignments.
+            None => send(client, Command::Midi(CoreMidi::PortGetOut)).await,
             Some(PortDirection::In { selector }) => {
-                send(client, TransportCommand::MidiInputPort(selector)).await
+                let cmd = match selector {
+                    Some(s) => CoreMidi::PortSetIn(s),
+                    None => CoreMidi::PortGetIn,
+                };
+                send(client, Command::Midi(cmd)).await
             }
             Some(PortDirection::Out { selector }) => {
-                send(client, TransportCommand::MidiOutputPort(selector)).await
+                let cmd = match selector {
+                    Some(s) => CoreMidi::PortSetOut(s),
+                    None => CoreMidi::PortGetOut,
+                };
+                send(client, Command::Midi(cmd)).await
             }
         },
         MidiCommand::Load { path } => {
             let cmd = match path.extension().and_then(|e| e.to_str()) {
-                Some("mudl") => TransportCommand::LoadMudl(path),
-                _ => TransportCommand::LoadMidi(path),
+                Some("mudl") => FileCommand::LoadMudl(path),
+                _ => FileCommand::LoadMidi(path),
             };
-            send(client, cmd).await
+            send(client, Command::File(cmd)).await
         }
-        MidiCommand::Save { path } => send(client, TransportCommand::Save(path)).await,
-        MidiCommand::Play => send(client, TransportCommand::Play).await,
-        MidiCommand::Stop => send(client, TransportCommand::Stop).await,
+        MidiCommand::Save { path } => send(client, Command::File(FileCommand::Save(path))).await,
+        MidiCommand::Play => send(client, Command::Transport(TransportCommand::Play)).await,
+        MidiCommand::Stop => send(client, Command::Transport(TransportCommand::Stop)).await,
         MidiCommand::Record { path } => {
-            send(client, TransportCommand::Record { start: true, path }).await
+            send(
+                client,
+                Command::Midi(CoreMidi::Record { start: true, path }),
+            )
+            .await
         }
-        MidiCommand::Monitor { path } => send(client, TransportCommand::Monitor { path }).await,
+        MidiCommand::Monitor { path } => {
+            send(client, Command::Midi(CoreMidi::Monitor { path })).await
+        }
         MidiCommand::Send { args } => {
             let joined = args.join(" ");
             match mush_midi_codec::parse(&joined) {
-                Ok(bytes) => send(client, TransportCommand::SendMessage(bytes)).await,
+                Ok(bytes) => send(client, Command::Midi(CoreMidi::Send(bytes))).await,
                 Err(e) => Response::Output(format!("error: {e}")),
             }
         }
     }
 }
 
-async fn send(client: &mut ZmqClient, cmd: TransportCommand) -> Response {
+async fn send(client: &mut ZmqClient, cmd: Command) -> Response {
     tracing::debug!(?cmd, "send_command called");
     match client.send_command(&cmd).await {
         Ok(()) => {

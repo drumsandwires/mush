@@ -1,5 +1,5 @@
 use crate::MidiPlugin;
-use mush_core::transport::TransportCommand;
+use mush_core::transport::command::{Command, MidiCommand};
 use mush_midi_codec::parse;
 use nu_plugin::{EvaluatedCall, PluginCommand};
 use nu_protocol::{LabeledError, PipelineData, Signature, Span, SyntaxShape, Type, Value};
@@ -38,7 +38,6 @@ impl PluginCommand for Send {
             )
             .input_output_types(vec![
                 (Type::Nothing, Type::Nothing),
-                // With --receive: emits a trigger token
                 (Type::Nothing, Type::Nothing),
             ])
     }
@@ -71,16 +70,11 @@ impl PluginCommand for Send {
         let mut client = plugin.client.lock().expect("client lock poisoned");
         plugin
             .rt
-            .block_on(client.send_command(&TransportCommand::SendMessage(bytes)))
+            .block_on(client.send_command(&Command::Midi(MidiCommand::Send(bytes))))
             .map_err(|e| LabeledError::new(e.to_string()))?;
 
         tracing::debug!("send: done");
-
         if with_receive {
-            // Emit an empty trigger record — `midi receive` accepts Nothing
-            // from the pipeline so this is a convention token only.
-            // The real synchronisation is ZMQ ordering: the conductor will
-            // not emit MessageReceived events before SendMessage is processed.
             Ok(PipelineData::Value(Value::nothing(Span::unknown()), None))
         } else {
             Ok(PipelineData::Empty)

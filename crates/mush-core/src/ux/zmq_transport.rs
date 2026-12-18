@@ -3,7 +3,7 @@ use tmq::publish::Publish;
 use tmq::router::Router;
 use tmq::{Context, publish, router};
 
-use crate::transport::TransportCommand;
+use crate::transport::Command;
 use crate::transport::update::EngineUpdate;
 
 /// Server-side ZMQ transport.
@@ -41,13 +41,13 @@ impl ZmqTransport {
 
         Ok(Self { router, pub_socket })
     }
-    /// Receive the next `TransportCommand` from any connected shell.
+    /// Receive the next `Command` from any connected shell.
     ///
     /// Suspends until a message arrives — does not block the thread.
     /// Returns `None` if the socket is closed or the message cannot
     /// be deserialised.
     #[tracing::instrument(skip(self), name = "zmq.recv_command")]
-    pub async fn recv_command(&mut self) -> Option<TransportCommand> {
+    pub async fn recv_command(&mut self) -> Option<Command> {
         use futures::StreamExt;
 
         let msg = self.router.next().await?;
@@ -57,7 +57,7 @@ impl ZmqTransport {
         let frames: Vec<_> = msg.into_iter().collect();
         let payload = frames.get(2)?;
 
-        let cmd = rmp_serde::from_slice(payload).ok();
+        let cmd: Option<Command> = rmp_serde::from_slice(payload).ok();
         tracing::debug!(success = cmd.is_some(), "recv_command decoded");
         cmd
     }
@@ -83,34 +83,38 @@ mod tests {
     use crate::update::{AudioUpdate, EngineUpdate};
 
     #[test]
-    fn roundtrip_transport_command_play() {
-        let cmd = TransportCommand::Play;
+    fn roundtrip_command_play() {
+        use crate::transport::command::TransportCommand;
+        let cmd = Command::Transport(TransportCommand::Play);
         let bytes = rmp_serde::to_vec(&cmd).unwrap();
-        let decoded: TransportCommand = rmp_serde::from_slice(&bytes).unwrap();
+        let decoded: Command = rmp_serde::from_slice(&bytes).unwrap();
         assert_eq!(cmd, decoded);
     }
 
     #[test]
-    fn roundtrip_transport_command_stop() {
-        let cmd = TransportCommand::Stop;
+    fn roundtrip_command_stop() {
+        use crate::transport::command::TransportCommand;
+        let cmd = Command::Transport(TransportCommand::Stop);
         let bytes = rmp_serde::to_vec(&cmd).unwrap();
-        let decoded: TransportCommand = rmp_serde::from_slice(&bytes).unwrap();
+        let decoded: Command = rmp_serde::from_slice(&bytes).unwrap();
         assert_eq!(cmd, decoded);
     }
 
     #[test]
-    fn roundtrip_transport_command_set_bpm() {
-        let cmd = TransportCommand::SetBpm(140.0);
+    fn roundtrip_command_set_bpm() {
+        use crate::transport::command::TransportCommand;
+        let cmd = Command::Transport(TransportCommand::SetBpm(140.0));
         let bytes = rmp_serde::to_vec(&cmd).unwrap();
-        let decoded: TransportCommand = rmp_serde::from_slice(&bytes).unwrap();
+        let decoded: Command = rmp_serde::from_slice(&bytes).unwrap();
         assert_eq!(cmd, decoded);
     }
 
     #[test]
-    fn roundtrip_transport_command_load_midi() {
-        let cmd = TransportCommand::LoadMidi("/tmp/test.mid".into());
+    fn roundtrip_command_load_midi() {
+        use crate::transport::command::FileCommand;
+        let cmd = Command::File(FileCommand::LoadMidi("/tmp/test.mid".into()));
         let bytes = rmp_serde::to_vec(&cmd).unwrap();
-        let decoded: TransportCommand = rmp_serde::from_slice(&bytes).unwrap();
+        let decoded: Command = rmp_serde::from_slice(&bytes).unwrap();
         assert_eq!(cmd, decoded);
     }
 

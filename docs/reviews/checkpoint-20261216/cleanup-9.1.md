@@ -34,7 +34,7 @@ not call each other directly. All coordination is through channels.
    │  - clock        │    │  - .mid     │       │  (sink/view)│
    │  - cpal callback│    │  - .mudl    │       └──────▲──────┘
    │  - RT priority  │    └─────────────┘              │
-   │  - tick bus     │                                 │ EngineUpdate
+   │                                 │ EngineUpdate
    └────────┬────────┘                                 │
             │ tick                                     │
      ┌──────┴──────┐                                   │
@@ -52,8 +52,8 @@ not call each other directly. All coordination is through channels.
 ### Transport Engine
 
 Owns the clock, the cpal callback, RT priority elevation, sample position
-counter, BPM, and the tick bus. No other engine owns time. `Play`, `Stop`,
-`Seek`, and `SetBpm` are handled here.
+counter, BPM. No other engine owns time. `Play`, `Stop`, `Seek`, and `SetBpm`
+are handled here.
 
 This is the single RT boundary in the system. All RT rules apply to the
 Transport engine thread only.
@@ -111,9 +111,10 @@ Audio Engine     ──▶ ├──▶
 File Engine      ──▶ ╯
 ```
 
-The Transport engine also has a **tick bus** — a separate
-`broadcast::Sender<Tick>` that the MIDI and Audio engines subscribe to.
-This is not routed through the Conductor.
+The RT→MIDI path uses `crossbeam::ArrayQueue<MidiEvent>` — lock-free,
+allocation-free, nanosecond latency. The Clock pushes events; `MidiEngineRt`
+pops them. A broadcast tick bus was considered and rejected: async wakeup
+jitter (~1ms) is unacceptable for a MIDI sequencer targeting sub-100µs accuracy.
 
 ---
 
@@ -124,7 +125,7 @@ following rules apply to the Transport engine thread:
 
 - **No allocation** on the hot path (no `Vec`, `String`, `Box`).
 - **No blocking** — no mutex locks, no file I/O, no syscalls except
-  `write` to the audio buffer and the tick bus.
+  `write` to the audio buffer and the `ArrayQueue`.
 - **No `unwrap`** on the hot path — errors are sent back via the outbox
   as `EngineUpdate::Error`.
 - Channel sends on the hot path use `try_send` — a full inbox is an
@@ -181,4 +182,25 @@ Conductor — that is a shell-layer concern for post-v1.0.
 8. ⬜ Audio engine extracted
 9. ⬜ File engine extracted
 10. ⬜ Conductor reduced to topology manager + fan-out
-11. ⬜ Ux engine extracted
+11. ⬜ Ux engine extracted---
+
+## Implementation Notes
+
+### MidiEngine / AudioEngine — struct shape during extraction
+
+`MidiEngine` and `AudioEngine` currently derive or implement `Default` for use
+as synchronous command evaluators. Adding CSP fields (`inbox`, `outbox`) breaks
+`Default` because channel endpoints cannot be default-constructed.
+
+**Decision:** Drop `#[derive(Default)]` and implement `Default` manually,
+delegating to `new()` with stub channel endpoints. This is a step 3 shim —
+the manual `Default` impl is removed in step 7/8 when the sync evaluator
+methods are deleted and the struct is fully CSP.
+
+**Do not** wrap channels in `Option` to preserve `Default` — that adds unwrap
+noise to `run()` and obscures the invariant that a running engine always has
+a live inbox.
+
+**Long-term shape (post step 7/8):**
+`MidiEngineState` (pure data, `Default`) + `MidiEngine` (CSP wrapper, owns
+state + channels). Split deferred until extraction — premature now.

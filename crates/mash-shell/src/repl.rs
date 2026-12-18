@@ -1,6 +1,6 @@
 use clap::{Parser, Subcommand};
 use mush_core::Response;
-use mush_core::transport::TransportCommand;
+use mush_core::transport::command::{AudioCommand, Command, FileCommand, TransportCommand};
 use mush_core::zmq_client::ZmqClient;
 use mush_tracing::tracing;
 use std::path::PathBuf;
@@ -85,21 +85,35 @@ async fn dispatch(client: &mut ZmqClient, command: MashCommand) -> Response {
             }
         }
 
-        MashCommand::Hosts => send(client, TransportCommand::AudioHosts).await,
+        MashCommand::Hosts => send(client, Command::Audio(AudioCommand::HostList)).await,
 
-        MashCommand::Host { name } => send(client, TransportCommand::AudioHost(name)).await,
+        MashCommand::Host { name } => {
+            let cmd = match name {
+                Some(n) => AudioCommand::HostSet(n),
+                None => AudioCommand::HostGet,
+            };
+            send(client, Command::Audio(cmd)).await
+        }
 
-        MashCommand::Devices => send(client, TransportCommand::AudioDevices).await,
+        MashCommand::Devices => send(client, Command::Audio(AudioCommand::DeviceList)).await,
 
-        MashCommand::Device { name } => send(client, TransportCommand::AudioDevice(name)).await,
+        MashCommand::Device { name } => {
+            let cmd = match name {
+                Some(n) => AudioCommand::DeviceSet(n),
+                None => AudioCommand::DeviceGet,
+            };
+            send(client, Command::Audio(cmd)).await
+        }
 
-        MashCommand::Load { path } => send(client, TransportCommand::LoadMidi(path)).await,
+        MashCommand::Load { path } => {
+            send(client, Command::File(FileCommand::LoadMidi(path))).await
+        }
 
-        MashCommand::Save { path } => send(client, TransportCommand::Save(path)).await,
+        MashCommand::Save { path } => send(client, Command::File(FileCommand::Save(path))).await,
 
-        MashCommand::Play => send(client, TransportCommand::Play).await,
+        MashCommand::Play => send(client, Command::Transport(TransportCommand::Play)).await,
 
-        MashCommand::Stop => send(client, TransportCommand::Stop).await,
+        MashCommand::Stop => send(client, Command::Transport(TransportCommand::Stop)).await,
 
         MashCommand::Record { path: _ } => Response::Output("record: not yet implemented".into()),
 
@@ -107,7 +121,7 @@ async fn dispatch(client: &mut ZmqClient, command: MashCommand) -> Response {
     }
 }
 
-async fn send(client: &mut ZmqClient, cmd: TransportCommand) -> Response {
+async fn send(client: &mut ZmqClient, cmd: Command) -> Response {
     tracing::debug!(?cmd, "send_command called");
     match client.send_command(&cmd).await {
         Ok(()) => {

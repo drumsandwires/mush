@@ -1,4 +1,3 @@
-use crossbeam::queue::ArrayQueue;
 use midir::MidiOutput as MidirOutput;
 use std::path::Path;
 use std::sync::{
@@ -7,12 +6,17 @@ use std::sync::{
 };
 use std::thread;
 
-use crate::audio::diag::DiagEvent;
-use crate::audio::rt_priority;
+use crate::transport::command::MidiCommand;
+use crate::transport::update::EngineUpdate;
+use tokio::sync::{broadcast, mpsc};
+
 use crate::midi::display::list_enumerated_devices;
 use crate::midi::enumerate::enumerate_devices;
 use crate::midi::output::MidiOutput;
 use crate::midi::types::MidiPortInfo;
+use crate::transport::diag::DiagEvent;
+use crate::transport::rt::{RtQueue, RtSender};
+use crate::transport::rt_priority;
 use crate::transport::update::MidiUpdate;
 
 /// The result of evaluating a MIDI command.
@@ -28,16 +32,51 @@ pub enum MidiResponse {
 /// MIDI command evaluator.
 /// Pure domain logic — no string parsing, no clap, no shlex, no REPL types.
 /// Each frontend (REPL, nushell plugin, GUI) calls methods directly.
-#[derive(Default)]
 pub struct MidiEngine {
     /// Refreshable cache of enumerated MIDI devices.
     /// None = unpopulated or invalidated; Some = ready to serve.
     devices_cache: RwLock<Option<Result<Vec<MidiPortInfo>, String>>>,
+    inbox: mpsc::Receiver<MidiCommand>,
+    #[allow(dead_code)]
+    outbox: broadcast::Sender<EngineUpdate>,
 }
 
 impl MidiEngine {
     pub fn new() -> Self {
-        Self::default()
+        let (_cmd_tx, cmd_rx) = mpsc::channel(64);
+        let (update_tx, _) = broadcast::channel(256);
+        Self {
+            devices_cache: RwLock::new(None),
+            inbox: cmd_rx,
+            outbox: update_tx,
+        }
+    }
+    /// Construct the CSP inbox/outbox and return the Conductor-side tx handles.
+    /// The sync `new()` constructor remains for existing callers.
+    pub fn create() -> (
+        Self,
+        mpsc::Sender<MidiCommand>,
+        broadcast::Sender<EngineUpdate>,
+    ) {
+        let (cmd_tx, cmd_rx) = mpsc::channel(64);
+        let (update_tx, _) = broadcast::channel(256);
+        let engine = Self {
+            devices_cache: RwLock::new(None),
+            inbox: cmd_rx,
+            outbox: update_tx.clone(),
+        };
+        (engine, cmd_tx, update_tx)
+    }
+
+    /// CSP run loop — populated during step 7.
+    pub async fn run(mut self) {
+        tracing::debug!("MidiEngine started");
+        while let Some(cmd) = self.inbox.recv().await {
+            tracing::debug!(?cmd, "MidiEngine received command");
+            // TODO(#134 step 7): dispatch to handlers
+            let _ = cmd;
+        }
+        tracing::debug!("MidiEngine inbox closed — shutting down");
     }
 
     /// Invalidates the devices cache so the next call to `devices()`
@@ -121,6 +160,12 @@ impl MidiEngine {
     }
 }
 
+impl Default for MidiEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 // ── DesktopMidiOutput ────────────────────────────────────────────────────────
 
 /// A MIDI output connection backed by midir.
@@ -197,9 +242,9 @@ impl MidiEngineRt {
     /// Dropping it detaches the thread; the `running` flag stops it.
     pub fn spawn<O: MidiOutput>(
         output: O,
-        queue: Arc<ArrayQueue<[u8; 3]>>,
-        status_tx: tokio::sync::mpsc::Sender<MidiUpdate>,
-        diag_queue: Arc<ArrayQueue<DiagEvent>>, // ← new
+        queue: RtQueue<[u8; 3]>,
+        status_tx: RtSender<MidiUpdate>,
+        diag_queue: RtQueue<DiagEvent>,
         running: Arc<AtomicBool>,
     ) -> thread::JoinHandle<()> {
         thread::Builder::new()
@@ -213,9 +258,9 @@ impl MidiEngineRt {
 
     fn run_loop<O: MidiOutput>(
         mut output: O,
-        queue: Arc<ArrayQueue<[u8; 3]>>,
-        status_tx: tokio::sync::mpsc::Sender<MidiUpdate>,
-        diag_queue: Arc<ArrayQueue<DiagEvent>>, // ← new
+        queue: RtQueue<[u8; 3]>,
+        status_tx: RtSender<MidiUpdate>,
+        diag_queue: RtQueue<DiagEvent>, // ← new
         running: Arc<AtomicBool>,
     ) {
         while running.load(Ordering::Acquire) {

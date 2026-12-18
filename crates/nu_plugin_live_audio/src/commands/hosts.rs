@@ -1,5 +1,5 @@
 use crate::AudioPlugin;
-use mush_core::transport::TransportCommand;
+use mush_core::transport::command::{AudioCommand, Command};
 use mush_core::update::{AudioUpdate, EngineUpdate};
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
 use nu_protocol::{LabeledError, Signature, Span, Type, Value};
@@ -37,7 +37,7 @@ impl SimplePluginCommand for Hosts {
 
         plugin
             .rt
-            .block_on(client.send_command(&TransportCommand::AudioHosts))
+            .block_on(client.send_command(&Command::Audio(AudioCommand::HostList)))
             .map_err(|e| LabeledError::new(e.to_string()))?;
 
         let update = plugin.rt.block_on(handle.recv());

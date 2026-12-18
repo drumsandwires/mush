@@ -1,4 +1,4 @@
-use mush_core::transport::TransportCommand;
+use mush_core::transport::{Command, FileCommand};
 use mush_core::update::{EngineUpdate, FileUpdate, MidiUpdate};
 use mush_core::zmq_client::ZmqSubscriber;
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
@@ -40,9 +40,9 @@ impl SimplePluginCommand for Load {
         let path = crate::path::resolve_path(&path, engine)?;
 
         let cmd = if path.extension().and_then(|e| e.to_str()) == Some("mudl") {
-            TransportCommand::LoadMudl(path)
+            Command::File(FileCommand::LoadMudl(path))
         } else {
-            TransportCommand::LoadMidi(path)
+            Command::File(FileCommand::LoadMidi(path))
         };
 
         let mut client = plugin.client.lock().expect("client lock poisoned");

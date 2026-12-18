@@ -1,6 +1,4 @@
-// crates/nu_plugin_midi/src/commands/port.rs
-
-use mush_core::transport::TransportCommand;
+use mush_core::transport::{Command, MidiCommand};
 use mush_core::update::{EngineUpdate, MidiUpdate};
 use mush_core::zmq_client::ZmqSubscriber;
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
@@ -38,14 +36,12 @@ impl SimplePluginCommand for Port {
 
         let mut client = plugin.client.lock().expect("client lock poisoned");
 
-        // Connect subscriber, send command, and receive response all inside
-        // block_on — ZmqSubscriber::connect requires a Tokio reactor context.
         let update = plugin.rt.block_on(async {
             let mut sub = ZmqSubscriber::connect_ready(&plugin.ctx, mush_core::addrs::PUB_INPROC)
                 .await
                 .map_err(|e| LabeledError::new(e.to_string()))?;
             client
-                .send_command(&TransportCommand::MidiPortGet)
+                .send_command(&Command::Midi(MidiCommand::PortGetOut))
                 .await
                 .map_err(|e| LabeledError::new(e.to_string()))?;
             Ok::<_, LabeledError>(sub.recv_update().await)

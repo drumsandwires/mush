@@ -2,25 +2,30 @@ use std::path::PathBuf;
 
 use std::sync::Arc;
 
-use crossbeam_queue::ArrayQueue;
+// use crossbeam_queue::ArrayQueue;
 use midir::MidiOutput as MidirOutput;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use tokio::time::{self, Duration};
 use tracing::{debug, info, warn};
 
-use crate::audio::clock::{Clock, ClockArgs};
-use crate::audio::diag::DiagEvent;
-use crate::audio::timeline::TimelineEvent;
 use crate::midi::engine::DesktopMidiOutput;
 use crate::midi::enumerate::enumerate_devices;
 use crate::midi::enumerate::list_midi_ports;
 use crate::midi::input::{InputEvent, MidiInputHandle};
 use crate::midi::output::MidiOutput;
 use crate::midi::preroll::PreRoll;
-use crate::midi::serial::load::{MidiPayload, load_midi};
+use crate::midi::serial::load::load_midi;
 use crate::midi::types::{MidiPortDirection, MidiPortInfo};
-use crate::transport::state::{MidiEvent, TransportCommand, TransportState};
+use crate::transport::command::{
+    AudioCommand, Command, FileCommand, MidiCommand, TransportCommand,
+};
+use crate::transport::diag::DiagEvent;
+use crate::transport::engine::TransportEngine;
+use crate::transport::rt::RtQueue;
+use crate::transport::state::{MidiEvent, TransportState};
+use crate::transport::timeline::MidiPayload;
+use crate::transport::timeline::TimelineEvent;
 use crate::transport::update::TransportStatus;
 use crate::transport::update::{
     AudioUpdate, EngineUpdate, FileUpdate, MidiUpdate, TransportUpdate,
@@ -41,8 +46,10 @@ const CHANNEL_CAPACITY: usize = 64;
 /// realistic tempo. If this fills, the Conductor logs a warning
 /// and drops the event rather than blocking the RT thread.
 ///
-/// TODO: make this configurable via `ConductorConfig` post-v1.0.
+/// TODO: make this configurable via `ConductorConfig` post-MVP.
 const MIDI_QUEUE_CAPACITY: usize = 1024;
+
+const DIAG_QUEUE_CAPACITY: usize = 256;
 
 /// Capacity of the MIDI input event channel.
 /// The midir callback fires on its own thread; this channel
@@ -51,7 +58,7 @@ const INPUT_CHANNEL_CAPACITY: usize = 256;
 
 /// Initial BPM used before any `SetBpm` command is received.
 ///
-/// TODO: make this configurable via `ConductorConfig` post-v1.0.
+/// TODO: make this configurable via `ConductorConfig` post-MVP.
 const INITIAL_BPM: f64 = 120.0;
 
 /// Tracks the current MIDI input mode.
@@ -107,10 +114,6 @@ pub(crate) struct ConductorState {
     /// `Some`  — port is open; `SendMessage` writes directly.
     pub(crate) midi_connection: Option<Box<dyn MidiOutput>>,
 
-    /// The master clock. `Some` while playing, `None` while stopped.
-    /// Dropping the value stops playback — intentional RAII.
-    pub(crate) clock: Option<Clock>,
-
     /// Active MIDI input connection, if Monitor, Listen, or Receive
     /// has opened one. Dropping this closes the midir connection — RAII.
     pub(crate) midi_input: Option<MidiInputHandle>,
@@ -149,7 +152,6 @@ impl ConductorState {
             sample_rate,
             ticks_per_beat: 480,
             midi_connection: None,
-            clock: None,
             midi_input: None,
             input_rx,
             input_tx,
@@ -185,7 +187,7 @@ impl ConductorState {
 /// ```
 pub struct Conductor {
     ctx: tmq::Context,
-    transport: ZmqTransport,
+    zmq_transport: ZmqTransport,
 
     #[allow(dead_code)]
     transport_rx: mpsc::Receiver<TransportUpdate>,
@@ -196,9 +198,6 @@ pub struct Conductor {
 
     audio_rx: mpsc::Receiver<AudioUpdate>,
 
-    /// Sender side cloned into `ClockArgs` on each `Play` command.
-    audio_tx: mpsc::Sender<AudioUpdate>,
-
     midi_rx: mpsc::Receiver<MidiUpdate>,
 
     subs: Vec<Subscription>,
@@ -206,24 +205,9 @@ pub struct Conductor {
     /// Set to `true` by `emit_all` when all subscription channels close.
     shutdown: bool,
 
-    // ── RT-shared state ───────────────────────────────────────────
-    /// Shared transport state — atomics written by handlers, read by
-    /// the Clock's audio callback.
-    state: Arc<TransportState>,
-
-    /// Sorted, sample-accurate event timeline. Written by load/queue
-    /// handlers; read by `Clock` via the shared `Arc`.
-    timeline: Arc<std::sync::RwLock<Vec<TimelineEvent<MidiPayload>>>>,
-
-    /// Lock-free queue of raw MIDI bytes for the RT audio callback.
-    #[allow(dead_code)]
-    midi_queue: Arc<ArrayQueue<[u8; 3]>>,
-
-    /// Lock-free ring buffer for RT diagnostic events.
-    diag_queue: Arc<ArrayQueue<DiagEvent>>,
-
-    /// Outgoing MIDI events awaiting `EventDispatched` emission.
-    dispatched_queue: Arc<ArrayQueue<[u8; 3]>>,
+    // ── Transport engine ───────────────────────────────────────────
+    /// Owns the clock, BPM, playhead, timeline, and all RT queues.
+    transport: TransportEngine,
 
     // ── Operational state ─────────────────────────────────────────
     /// All mutable state used exclusively by command handlers.
@@ -244,13 +228,13 @@ impl Conductor {
     /// - `sample_rate` — audio device sample rate in Hz (e.g. 44_100)
     ///
     /// Use `addrs::CMD_INPROC` / `addrs::PUB_INPROC` for same-process
-    /// deployment (v1.0). Use `addrs::CMD_TCP` / `addrs::PUB_TCP` for
-    /// standalone daemon deployment (post-v1.0).
+    /// deployment (MVP). Use `addrs::CMD_TCP` / `addrs::PUB_TCP` for
+    /// standalone daemon deployment (post-MVP).
     ///
     ///
     /// # Errors
     /// Returns `Err` if either ZMQ socket fails to bind.
-    #[allow(clippy::type_complexity)] // TODO: MidiEngine migration: replace tuple with a struct
+    #[allow(clippy::type_complexity)]
     pub fn new(
         cmd_addr: &str,
         pub_addr: &str,
@@ -258,7 +242,7 @@ impl Conductor {
     ) -> Result<
         (
             Self,
-            Arc<ArrayQueue<[u8; 3]>>,
+            RtQueue<[u8; 3]>,
             mpsc::Sender<TransportUpdate>,
             mpsc::Sender<AudioUpdate>,
             mpsc::Sender<MidiUpdate>,
@@ -266,31 +250,39 @@ impl Conductor {
         tmq::TmqError,
     > {
         let ctx = tmq::Context::new();
-        let transport = ZmqTransport::bind(&ctx, cmd_addr, pub_addr)?;
+        let zmq = ZmqTransport::bind(&ctx, cmd_addr, pub_addr)?;
 
         let (transport_tx, transport_rx) = mpsc::channel(CHANNEL_CAPACITY);
         let (audio_tx, audio_rx) = mpsc::channel(CHANNEL_CAPACITY);
         let (midi_tx, midi_rx) = mpsc::channel(CHANNEL_CAPACITY);
         let (input_tx, input_rx) = mpsc::channel(INPUT_CHANNEL_CAPACITY);
 
-        let midi_queue = Arc::new(ArrayQueue::new(MIDI_QUEUE_CAPACITY));
-        let diag_queue = Arc::new(ArrayQueue::<DiagEvent>::new(256));
+        let midi_queue = RtQueue::new(MIDI_QUEUE_CAPACITY);
+        let diag_queue = RtQueue::new(DIAG_QUEUE_CAPACITY);
+        let dispatched_queue = RtQueue::new(1024);
+        let state = TransportState::new(INITIAL_BPM);
+        let timeline = Arc::new(std::sync::RwLock::new(Vec::new()));
+
+        let (transport, _engine_cmd_tx, _engine_update_tx) = TransportEngine::create(
+            Arc::clone(&state),
+            Arc::clone(&timeline),
+            midi_queue.clone(),
+            diag_queue.clone(),
+            dispatched_queue,
+            audio_tx.clone(),
+            sample_rate,
+        );
 
         let conductor = Self {
             ctx,
+            zmq_transport: zmq,
             transport,
-            audio_tx: audio_tx.clone(),
             transport_tx: transport_tx.clone(),
             transport_rx,
             audio_rx,
             midi_rx,
             subs: Vec::new(),
             shutdown: false,
-            state: TransportState::new(INITIAL_BPM),
-            timeline: Arc::new(std::sync::RwLock::new(Vec::new())),
-            midi_queue: Arc::clone(&midi_queue),
-            diag_queue: Arc::clone(&diag_queue),
-            dispatched_queue: Arc::new(ArrayQueue::new(1024)),
             op: ConductorState::new(sample_rate, input_tx, input_rx),
         };
 
@@ -312,7 +304,7 @@ impl Conductor {
     /// Pass this to `Clock` so it can read events without copying
     /// the timeline on every buffer.
     pub fn timeline(&self) -> Arc<std::sync::RwLock<Vec<TimelineEvent<MidiPayload>>>> {
-        Arc::clone(&self.timeline)
+        Arc::clone(&self.transport.timeline)
     }
 
     /// Register an in-process subscriber.
@@ -340,7 +332,7 @@ impl Conductor {
 
         loop {
             tokio::select! {
-                cmd = self.transport.recv_command() => {
+                cmd = self.zmq_transport.recv_command() => {
                     match cmd {
                         Some(cmd) => self.handle_command(cmd).await,
                         None      => break,
@@ -389,18 +381,18 @@ impl Conductor {
     /// selected or the queue is empty.
     fn drain_midi_queue(&mut self) {
         let Some(conn) = self.op.midi_connection.as_mut() else {
-            while self.midi_queue.pop().is_some() {}
+            while self.transport.midi_queue.pop().is_some() {}
             return;
         };
 
-        while let Some(bytes) = self.midi_queue.pop() {
+        while let Some(bytes) = self.transport.midi_queue.pop() {
             if let Err(e) = conn.send(&bytes) {
                 warn!(error = %e, "drain_midi_queue: send failed");
             } else {
                 // Queue for async emission as EventDispatched.
                 // Force-push drops the oldest entry on overflow rather than
                 // blocking — matches ArrayQueue semantics on midi_queue.
-                if self.dispatched_queue.force_push(bytes).is_some() {
+                if self.transport.dispatched_queue.force_push(bytes).is_some() {
                     warn!("dispatched_queue full — oldest outgoing event dropped");
                 }
             }
@@ -412,7 +404,7 @@ impl Conductor {
     /// Called on every conductor tick (~1ms). Each variant maps to a
     /// `warn!` — these are non-fatal but indicate RT compliance issues.
     fn drain_diag_queue(&self) {
-        while let Some(event) = self.diag_queue.pop() {
+        while let Some(event) = self.transport.diag_queue.pop() {
             match event {
                 DiagEvent::MidiQueueFull { frame } => {
                     warn!(frame, "RT: midi_queue full — MIDI event dropped");
@@ -436,7 +428,7 @@ impl Conductor {
     /// `emit_all` is available. Pairs with `drain_midi_queue` which
     /// populates `dispatched_queue` on the sync RT tick path.
     async fn drain_dispatched_queue(&mut self) {
-        while let Some(bytes) = self.dispatched_queue.pop() {
+        while let Some(bytes) = self.transport.dispatched_queue.pop() {
             let [status, note, vel] = bytes;
             self.emit_all(EngineUpdate::Midi(MidiUpdate::EventDispatched {
                 channel: status & 0x0F,
@@ -447,43 +439,59 @@ impl Conductor {
         }
     }
 
-    /// Dispatch a `TransportCommand` to the appropriate handler.
+    /// Dispatch a `Command` to the appropriate engine handler.
     #[tracing::instrument(skip(self), fields(cmd = ?cmd))]
-    async fn handle_command(&mut self, cmd: TransportCommand) {
+    async fn handle_command(&mut self, cmd: Command) {
         debug!(?cmd, "handle_command");
         match cmd {
             // ── Transport ─────────────────────────────────────────
-            TransportCommand::Play => self.cmd_transp_play().await,
-            TransportCommand::Stop => self.cmd_transp_stop().await,
-            TransportCommand::SetBpm(bpm) => self.cmd_transp_set_bpm(bpm).await,
-            TransportCommand::Seek(pos) => self.cmd_transp_seek(pos).await,
-            TransportCommand::QueueEvent(event) => self.cmd_transp_queue_event(event).await,
-            TransportCommand::Record { start, path } => self.cmd_transp_record(start, path).await,
-            TransportCommand::SetAutosavePath(path) => {
-                self.cmd_transp_set_autosave_path(path).await
-            }
+            Command::Transport(tc) => match tc {
+                TransportCommand::Play => self.cmd_transp_play().await,
+                TransportCommand::Stop => self.cmd_transp_stop().await,
+                TransportCommand::SetBpm(bpm) => self.cmd_transp_set_bpm(bpm).await,
+                TransportCommand::Seek(pos) => self.cmd_transp_seek(pos).await,
+            },
 
             // ── MIDI ──────────────────────────────────────────────
-            TransportCommand::LoadMidi(path) => self.cmd_midi_load(path, LoadFormat::Mid).await,
-            TransportCommand::LoadMudl(path) => self.cmd_midi_load(path, LoadFormat::Mudl).await,
-            TransportCommand::Save(path) => self.cmd_midi_save(path).await,
-            TransportCommand::Monitor { path } => self.cmd_midi_monitor(path).await,
-            TransportCommand::Listen { path } => self.cmd_midi_listen(path).await,
-            TransportCommand::Ignore => self.cmd_midi_ignore().await,
-            TransportCommand::Receive { count, timeout } => {
-                self.cmd_midi_receive(count, timeout).await
-            }
-            TransportCommand::SendMessage(bytes) => self.cmd_midi_send(bytes).await,
-            TransportCommand::MidiPortGet => self.cmd_midi_port_get().await,
-            TransportCommand::MidiOutputPort(selector) => self.cmd_midi_port_output(selector).await,
-            TransportCommand::MidiInputPort(selector) => self.cmd_midi_port_input(selector).await,
-            TransportCommand::MidiDevices => self.cmd_midi_devices().await,
+            Command::Midi(mc) => match mc {
+                MidiCommand::QueueEvent(e) => self.cmd_transp_queue_event(e).await,
+                MidiCommand::Send(b) => self.cmd_midi_send(b).await,
+                MidiCommand::Record { start, path } => self.cmd_transp_record(start, path).await,
+                MidiCommand::Receive { count, timeout } => {
+                    self.cmd_midi_receive(count, timeout).await
+                }
+                MidiCommand::Monitor { path } => self.cmd_midi_monitor(path).await,
+                MidiCommand::Listen { path } => self.cmd_midi_listen(path).await,
+                MidiCommand::Ignore => self.cmd_midi_ignore().await,
+                MidiCommand::SetAutosavePath(p) => self.cmd_transp_set_autosave_path(p).await,
+                MidiCommand::PortGetOut => self.cmd_midi_port_get().await,
+                MidiCommand::PortGetIn => self.cmd_midi_port_get().await,
+                MidiCommand::PortSetOut(s) => self.cmd_midi_port_output(Some(s)).await,
+                MidiCommand::PortSetIn(s) => self.cmd_midi_port_input(Some(s)).await,
+                MidiCommand::PortList => self.cmd_midi_devices().await,
+            },
+
+            // ── File ──────────────────────────────────────────────
+            Command::File(fc) => match fc {
+                FileCommand::LoadMidi(p) => self.cmd_midi_load(p, LoadFormat::Mid).await,
+                FileCommand::LoadMudl(p) => self.cmd_midi_load(p, LoadFormat::Mudl).await,
+                FileCommand::Save(p) => self.cmd_midi_save(p).await,
+            },
 
             // ── Audio ─────────────────────────────────────────────
-            TransportCommand::AudioHost(name) => self.cmd_audio_host(name).await,
-            TransportCommand::AudioDevice(name) => self.cmd_audio_device(name).await,
-            TransportCommand::AudioDevices => self.cmd_audio_devices().await,
-            TransportCommand::AudioHosts => self.cmd_audio_hosts().await,
+            Command::Audio(ac) => match ac {
+                AudioCommand::HostSet(n) => self.cmd_audio_host(Some(n)).await,
+                AudioCommand::HostGet => self.cmd_audio_host(None).await,
+                AudioCommand::HostList => self.cmd_audio_hosts().await,
+                AudioCommand::DeviceSet(n) => self.cmd_audio_device(Some(n)).await,
+                AudioCommand::DeviceGet => self.cmd_audio_device(None).await,
+                AudioCommand::DeviceList => self.cmd_audio_devices().await,
+            },
+
+            // ── Ux ────────────────────────────────────────────────
+            Command::Ux(_) => {
+                // Ux commands are handled by the ZMQ transport layer directly.
+            }
         }
     }
 
@@ -491,7 +499,7 @@ impl Conductor {
 
     async fn cmd_transp_play(&mut self) {
         info!("Play");
-        self.start_clock();
+        self.transport.start_clock();
         self.emit_all(EngineUpdate::Transport(TransportUpdate::Started))
             .await;
     }
@@ -501,19 +509,19 @@ impl Conductor {
         if self.op.record_buffer.is_some() {
             self.stop_record(None).await;
         }
-        self.stop_clock();
+        self.transport.stop_clock();
         self.emit_all(EngineUpdate::Transport(TransportUpdate::Stopped))
             .await;
     }
 
     async fn cmd_transp_set_bpm(&mut self, bpm: f64) {
-        self.state.set_bpm(bpm);
+        self.transport.state.set_bpm(bpm);
         debug!(bpm, "SetBpm");
     }
 
     async fn cmd_transp_seek(&mut self, pos: u64) {
-        let tl = self.timeline.read().unwrap();
-        self.state.seek(pos, &tl);
+        let tl = self.transport.timeline.read().unwrap();
+        self.transport.state.seek(pos, &tl);
         debug!(pos, "Seek");
     }
 
@@ -536,7 +544,7 @@ impl Conductor {
     // ── MIDI handlers ─────────────────────────────────────────────────────────
 
     async fn cmd_midi_load(&mut self, path: PathBuf, format: LoadFormat) {
-        let bpm = self.state.bpm();
+        let bpm = self.transport.state.bpm();
         let sr = self.op.sample_rate;
 
         let result = match format {
@@ -555,12 +563,14 @@ impl Conductor {
             Ok((events, tpb)) => {
                 let path_str = path.display().to_string();
                 let count = events.len();
-                *self.timeline.write().unwrap() = events;
+                *self.transport.timeline.write().unwrap() = events;
                 self.op.ticks_per_beat = tpb;
-                self.state
+                self.transport
+                    .state
                     .next_event_idx
                     .store(0, std::sync::atomic::Ordering::Release);
-                self.state
+                self.transport
+                    .state
                     .playhead
                     .store(0, std::sync::atomic::Ordering::Release);
                 debug!(path = %path_str, events = count, tpb, "{label} loaded");
@@ -578,8 +588,8 @@ impl Conductor {
     }
 
     async fn cmd_midi_save(&mut self, path: PathBuf) {
-        let timeline = self.timeline.read().unwrap().clone();
-        let bpm = self.state.bpm();
+        let timeline = self.transport.timeline.read().unwrap().clone();
+        let bpm = self.transport.state.bpm();
         let sr = self.op.sample_rate;
         let tpb = self.op.ticks_per_beat;
 
@@ -635,8 +645,8 @@ impl Conductor {
     }
 
     async fn cmd_midi_port_get(&mut self) {
-        let raw_input = self.state.config.midi_input_port();
-        let raw_output = self.state.config.midi_port();
+        let raw_input = self.transport.state.config.midi_input_port();
+        let raw_output = self.transport.state.config.midi_port();
         let input = raw_input.map(|s| resolve_display_name(&s, MidiPortDirection::Input));
         let output = raw_output;
         self.emit_all(EngineUpdate::Midi(MidiUpdate::PortAssignments {
@@ -668,7 +678,10 @@ impl Conductor {
                         None => return,
                         Some(n) => n,
                     };
-                self.state.config.set_midi_input_port(Some(name.clone()));
+                self.transport
+                    .state
+                    .config
+                    .set_midi_input_port(Some(name.clone()));
                 if self.op.input_mode != InputMode::Off {
                     let mode = self.op.input_mode.clone();
                     self.start_input(mode, None).await;
@@ -719,7 +732,7 @@ impl Conductor {
 
         let (status_tx, _status_rx) = mpsc::channel::<MidiUpdate>(1);
 
-        let result = match self.state.config.midi_input_port() {
+        let result = match self.transport.state.config.midi_input_port() {
             Some(ref selector) => {
                 // Resolve index/substring selector to a concrete port name.
                 // Resolution happens here (at open time) rather than at
@@ -734,7 +747,7 @@ impl Conductor {
                     Some(name) => MidiInputHandle::open(
                         &name,
                         self.op.input_tx.clone(),
-                        Arc::clone(&self.state.playhead),
+                        Arc::clone(&self.transport.state.playhead),
                         status_tx,
                     )
                     .map(|h| (h, name)),
@@ -742,7 +755,7 @@ impl Conductor {
             }
             None => MidiInputHandle::open_first(
                 self.op.input_tx.clone(),
-                Arc::clone(&self.state.playhead),
+                Arc::clone(&self.transport.state.playhead),
                 status_tx,
             ),
         };
@@ -867,7 +880,10 @@ impl Conductor {
         self.op.pre_roll_active = true;
         self.op.record_buffer = Some(Vec::new());
         self.op.record_path = path;
-        self.state.is_recording.store(true, Ordering::Release);
+        self.transport
+            .state
+            .is_recording
+            .store(true, Ordering::Release);
         self.emit_transport_status().await;
         debug!("record started");
         self.emit_all(EngineUpdate::Midi(MidiUpdate::RecordStarted))
@@ -882,7 +898,10 @@ impl Conductor {
     async fn stop_record(&mut self, path_override: Option<PathBuf>) {
         let buffer = match self.op.record_buffer.take() {
             Some(b) => {
-                self.state.is_recording.store(false, Ordering::Release);
+                self.transport
+                    .state
+                    .is_recording
+                    .store(false, Ordering::Release);
                 self.emit_transport_status().await;
                 b
             }
@@ -933,55 +952,6 @@ impl Conductor {
 
     // ── Clock ─────────────────────────────────────────────────────────────────
 
-    /// Start the master clock.
-    ///
-    /// Constructs `ClockArgs` from the Conductor's own fields and
-    /// calls `Clock::start`. Stores the result in `self.op.clock`.
-    ///
-    /// If the clock is already running this is a no-op — a second
-    /// `Play` command does not restart playback.
-    fn start_clock(&mut self) {
-        if self.op.clock.is_some() {
-            debug!("Play received but clock already running — ignoring");
-            return;
-        }
-
-        self.state.play();
-
-        let args = ClockArgs {
-            playhead: Arc::clone(&self.state.playhead),
-            is_playing: Arc::clone(&self.state.is_playing),
-            next_event_idx: Arc::clone(&self.state.next_event_idx),
-            timeline: Arc::clone(&self.timeline),
-            midi_queue: Arc::clone(&self.midi_queue),
-            diag_queue: Arc::clone(&self.diag_queue),
-            status_tx: self.audio_tx.clone(),
-            sample_rate: self.op.sample_rate,
-            extract_midi: extract_midi_payload,
-            host_name: self.state.config.audio_host(),
-            device_name: self.state.config.audio_device(),
-        };
-
-        self.op.clock = Some(Clock::start(args));
-        debug!(
-            host   = ?self.state.config.audio_host(),
-            device = ?self.state.config.audio_device(),
-            "clock started",
-        );
-    }
-
-    /// Stop the master clock.
-    ///
-    /// Dropping `Clock` triggers its RAII stop. Sets `is_playing`
-    /// to false so the audio callback exits its dispatch loop cleanly
-    /// before the stream is dropped.
-    fn stop_clock(&mut self) {
-        self.state.stop();
-        self.send_all_notes_off();
-        self.op.clock = None;
-        debug!("clock stopped");
-    }
-
     pub fn send_all_notes_off(&mut self) {
         match self.op.midi_connection.as_mut() {
             None => warn!("stop_clock: no MIDI connection — cannot send All Notes Off"),
@@ -1015,7 +985,7 @@ impl Conductor {
         match name {
             None => {
                 self.op.midi_connection = None;
-                self.state.config.set_midi_port(None);
+                self.transport.state.config.set_midi_port(None);
                 debug!("MIDI output port cleared");
                 self.emit_all(EngineUpdate::Midi(MidiUpdate::ActivePort(None)))
                     .await;
@@ -1023,7 +993,10 @@ impl Conductor {
             Some(ref port_name) => match open_midi_port_by_name(port_name) {
                 Ok(conn) => {
                     self.op.midi_connection = Some(Box::new(conn));
-                    self.state.config.set_midi_port(Some(port_name.clone()));
+                    self.transport
+                        .state
+                        .config
+                        .set_midi_port(Some(port_name.clone()));
                     debug!(port = %port_name, "MIDI output port opened");
                     self.emit_all(EngineUpdate::Midi(MidiUpdate::ActivePort(Some(
                         port_name.clone(),
@@ -1081,7 +1054,7 @@ impl Conductor {
     ///
     /// Beat-to-sample conversion uses the current BPM and sample rate.
     fn queue_event(&self, event: MidiEvent) {
-        let bpm = self.state.bpm();
+        let bpm = self.transport.state.bpm();
         let sr = self.op.sample_rate as f64;
         let secs_per_beat = 60.0 / bpm;
 
@@ -1099,7 +1072,7 @@ impl Conductor {
             payload: MidiPayload::Midi([0x80 | ch, event.note, 0]),
         };
 
-        let mut tl = self.timeline.write().unwrap();
+        let mut tl = self.transport.timeline.write().unwrap();
         tl.push(note_on);
         tl.push(note_off);
         tl.sort_by_key(|e| e.sample_pos);
@@ -1228,7 +1201,7 @@ impl Conductor {
                 .await;
             }
             Ok(info) => {
-                let active_host = self.state.config.audio_host();
+                let active_host = self.transport.state.config.audio_host();
 
                 // line 909 — AudioDevices host lookup
                 let host_info = match active_host {
@@ -1269,7 +1242,7 @@ impl Conductor {
         match name {
             None => {
                 self.emit_all(EngineUpdate::Audio(AudioUpdate::ActiveHost(
-                    self.state.config.audio_host(),
+                    self.transport.state.config.audio_host(),
                 )))
                 .await;
             }
@@ -1288,7 +1261,10 @@ impl Conductor {
                         .find(|h| h.name.eq_ignore_ascii_case(host_name.as_str()));
                     if let Some(host) = matched {
                         let canonical = host.name.clone();
-                        self.state.config.set_audio_host(Some(canonical.clone()));
+                        self.transport
+                            .state
+                            .config
+                            .set_audio_host(Some(canonical.clone()));
                         debug!(host = %canonical, "audio host selected");
                         self.emit_all(EngineUpdate::Audio(AudioUpdate::ActiveHost(Some(
                             canonical,
@@ -1316,7 +1292,7 @@ impl Conductor {
         match name {
             None => {
                 self.emit_all(EngineUpdate::Audio(AudioUpdate::ActiveDevice(
-                    self.state.config.audio_device(),
+                    self.transport.state.config.audio_device(),
                 )))
                 .await;
             }
@@ -1329,7 +1305,7 @@ impl Conductor {
                     .await;
                 }
                 Ok(info) => {
-                    let active_host = self.state.config.audio_host();
+                    let active_host = self.transport.state.config.audio_host();
 
                     let host_info = match active_host {
                         Some(ref name) => info.hosts.iter().find(|h| &h.name == name),
@@ -1347,7 +1323,8 @@ impl Conductor {
                             let known = host.devices.iter().any(|d| &d.description == device_name);
 
                             if known {
-                                self.state
+                                self.transport
+                                    .state
                                     .config
                                     .set_audio_device(Some(device_name.clone()));
                                 debug!(device = %device_name, "audio device selected");
@@ -1374,10 +1351,10 @@ impl Conductor {
     /// Call this after any change to is_playing, is_recording, or bpm_milli
     /// so that the live view TUI header stays current.
     async fn emit_transport_status(&mut self) {
-        let bpm = self.state.bpm_milli.load(Ordering::Relaxed) as f64 / 1000.0;
+        let bpm = self.transport.state.bpm_milli.load(Ordering::Relaxed) as f64 / 1000.0;
         let status = TransportStatus {
-            is_playing: self.state.is_playing.load(Ordering::Relaxed),
-            is_recording: self.state.is_recording.load(Ordering::Relaxed),
+            is_playing: self.transport.state.is_playing.load(Ordering::Relaxed),
+            is_recording: self.transport.state.is_recording.load(Ordering::Relaxed),
             bpm,
         };
         self.emit_all(EngineUpdate::Transport(TransportUpdate::Status(status)))
@@ -1401,23 +1378,18 @@ impl Conductor {
                 warn!(?update, "subscription send failed — channel full");
             }
         }
-        let _ = self.transport.send_update(&update).await;
+        let _ = self.zmq_transport.send_update(&update).await;
+    }
+}
+
+#[cfg(test)]
+impl Conductor {
+    fn clock_is_running(&self) -> bool {
+        self.transport.clock_is_running()
     }
 }
 
 // ── free functions ────────────────────────────────────────────────────────────
-
-/// Extract raw MIDI bytes from a `MidiPayload`.
-///
-/// Passed as a function pointer to `ClockArgs::extract_midi`.
-/// Returns `None` for non-MIDI payloads (e.g. `TempoChange`).
-/// Zero-cost, stateless, safe to call from the RT path.
-fn extract_midi_payload(p: &MidiPayload) -> Option<[u8; 3]> {
-    match p {
-        MidiPayload::Midi(bytes) => Some(*bytes),
-        MidiPayload::TempoChange(_) => None,
-    }
-}
 
 /// Open a MIDI output connection to the port matching `name`.
 ///
@@ -1505,15 +1477,14 @@ mod tests {
 
     const SAMPLE_RATE: u32 = 44_100;
 
-    type TestRig = (
+    #[allow(clippy::type_complexity)]
+    fn make_conductor() -> (
         Conductor,
-        Arc<ArrayQueue<[u8; 3]>>,
+        RtQueue<[u8; 3]>,
         mpsc::Sender<TransportUpdate>,
         mpsc::Sender<AudioUpdate>,
         mpsc::Sender<MidiUpdate>,
-    );
-
-    fn make_conductor() -> TestRig {
+    ) {
         Conductor::new(addrs::CMD_INPROC, addrs::PUB_INPROC, SAMPLE_RATE).unwrap()
     }
 
@@ -1523,12 +1494,15 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
 
-        conductor.handle_command(TransportCommand::Play).await;
+        conductor
+            .handle_command(Command::Transport(TransportCommand::Play))
+            .await;
         let update = handle.recv().await.unwrap();
         assert_eq!(update, EngineUpdate::Transport(TransportUpdate::Started));
-        assert!(conductor.op.clock.is_some());
+        assert!(conductor.clock_is_running());
         assert!(
             conductor
+                .transport
                 .state
                 .is_playing
                 .load(std::sync::atomic::Ordering::Acquire)
@@ -1540,14 +1514,19 @@ mod tests {
     async fn stop_emits_transport_stopped() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
-        conductor.handle_command(TransportCommand::Play).await;
+        conductor
+            .handle_command(Command::Transport(TransportCommand::Play))
+            .await;
         let _ = handle.recv().await.unwrap();
-        conductor.handle_command(TransportCommand::Stop).await;
+        conductor
+            .handle_command(Command::Transport(TransportCommand::Stop))
+            .await;
         let update = handle.recv().await.unwrap();
         assert_eq!(update, EngineUpdate::Transport(TransportUpdate::Stopped));
-        assert!(conductor.op.clock.is_none());
+        assert!(!conductor.clock_is_running());
         assert!(
             !conductor
+                .transport
                 .state
                 .is_playing
                 .load(std::sync::atomic::Ordering::Acquire)
@@ -1558,12 +1537,21 @@ mod tests {
     #[tokio::test]
     async fn double_play_is_noop() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
-        conductor.handle_command(TransportCommand::Play).await;
-        let clock_ptr = conductor.op.clock.as_ref().map(|c| c as *const _);
-        conductor.handle_command(TransportCommand::Play).await;
-        assert_eq!(
-            clock_ptr,
-            conductor.op.clock.as_ref().map(|c| c as *const _)
+        conductor
+            .handle_command(Command::Transport(TransportCommand::Play))
+            .await;
+        assert!(conductor.clock_is_running());
+        conductor
+            .handle_command(Command::Transport(TransportCommand::Play))
+            .await;
+        // Clock is still running — second Play did not restart or drop it
+        assert!(conductor.clock_is_running());
+        assert!(
+            conductor
+                .transport
+                .state
+                .is_playing
+                .load(std::sync::atomic::Ordering::Acquire)
         );
     }
 
@@ -1572,9 +1560,9 @@ mod tests {
     async fn set_bpm_updates_state() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(TransportCommand::SetBpm(140.0))
+            .handle_command(Command::Transport(TransportCommand::SetBpm(140.0)))
             .await;
-        assert!((conductor.state.bpm() - 140.0).abs() < 0.001);
+        assert!((conductor.transport.state.bpm() - 140.0).abs() < 0.001);
     }
 
     // 8.3.7 — Seek updates playhead and next_event_idx
@@ -1582,10 +1570,11 @@ mod tests {
     async fn seek_updates_playhead() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(TransportCommand::Seek(88_200))
+            .handle_command(Command::Transport(TransportCommand::Seek(88_200)))
             .await;
         assert_eq!(
             conductor
+                .transport
                 .state
                 .playhead
                 .load(std::sync::atomic::Ordering::Acquire),
@@ -1598,7 +1587,7 @@ mod tests {
     async fn queue_event_uses_live_bpm() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(TransportCommand::SetBpm(60.0))
+            .handle_command(Command::Transport(TransportCommand::SetBpm(60.0)))
             .await;
         conductor.queue_event(MidiEvent {
             beat: 1.0,
@@ -1607,7 +1596,7 @@ mod tests {
             vel: 100,
             duration: 1.0,
         });
-        let tl = conductor.timeline.read().unwrap();
+        let tl = conductor.transport.timeline.read().unwrap();
         assert_eq!(tl[0].sample_pos, 44_100);
     }
 
@@ -1658,7 +1647,7 @@ mod tests {
     #[tokio::test]
     async fn timeline_empty_on_construction() {
         let (conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
-        assert!(conductor.timeline.read().unwrap().is_empty());
+        assert!(conductor.transport.timeline.read().unwrap().is_empty());
     }
 
     // 8.3.5 — QueueEvent appends note-on and note-off to timeline
@@ -1672,7 +1661,7 @@ mod tests {
             vel: 100,
             duration: 0.5,
         });
-        let tl = conductor.timeline.read().unwrap();
+        let tl = conductor.transport.timeline.read().unwrap();
         assert_eq!(tl.len(), 2);
         assert!(matches!(tl[0].payload, MidiPayload::Midi([0x91, 60, 100])));
         assert!(matches!(tl[1].payload, MidiPayload::Midi([0x81, 60, 0])));
@@ -1703,7 +1692,7 @@ mod tests {
             vel: 90,
             duration: 0.5,
         });
-        let tl = conductor.timeline.read().unwrap();
+        let tl = conductor.transport.timeline.read().unwrap();
         assert!(
             tl.windows(2).all(|w| w[0].sample_pos <= w[1].sample_pos),
             "timeline is not sorted after multiple QueueEvent calls"
@@ -1721,16 +1710,18 @@ mod tests {
 
         // Simulate a non-zero playhead as if playback had run to completion
         conductor
+            .transport
             .state
             .playhead
             .store(999_999, std::sync::atomic::Ordering::Release);
 
         conductor
-            .handle_command(TransportCommand::LoadMidi(path))
+            .handle_command(Command::File(FileCommand::LoadMidi(path)))
             .await;
 
         assert_eq!(
             conductor
+                .transport
                 .state
                 .playhead
                 .load(std::sync::atomic::Ordering::Acquire),
@@ -1749,9 +1740,9 @@ mod tests {
             "/../../tests/fixtures/test.mid"
         ));
         conductor
-            .handle_command(TransportCommand::LoadMidi(path))
+            .handle_command(Command::File(FileCommand::LoadMidi(path)))
             .await;
-        assert!(!conductor.timeline.read().unwrap().is_empty());
+        assert!(!conductor.transport.timeline.read().unwrap().is_empty());
         let update = handle.recv().await.unwrap();
         assert!(matches!(update, EngineUpdate::File(FileUpdate::LoadAck(_))));
     }
@@ -1762,7 +1753,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(TransportCommand::MidiDevices)
+            .handle_command(Command::Midi(MidiCommand::PortList))
             .await;
         let update = handle.recv().await.unwrap();
         assert!(matches!(
@@ -1777,7 +1768,7 @@ mod tests {
     //     let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
     //     let mut handle = conductor.subscribe();
     //     conductor
-    //         .handle_command(TransportCommand::MidiPortGet)
+    //         .handle_command(Command::Midi(MidiCommand::PortGetOut))
     //         .await;
     //     let update = handle.recv().await.unwrap();
     //     assert_eq!(update, EngineUpdate::Midi(MidiUpdate::ActivePort(None)));
@@ -1791,7 +1782,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(TransportCommand::MidiPortGet)
+            .handle_command(Command::Midi(MidiCommand::PortGetOut))
             .await;
         let update = handle.recv().await.unwrap();
         assert_eq!(
@@ -1810,7 +1801,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(TransportCommand::MidiOutputPort(Some(
+            .handle_command(Command::Midi(MidiCommand::PortSetOut(
                 "nonexistent-port-xyz".into(),
             )))
             .await;
@@ -1825,7 +1816,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(TransportCommand::SendMessage(vec![0x90, 60, 100]))
+            .handle_command(Command::Midi(MidiCommand::Send(vec![0x90, 60, 100])))
             .await;
         let update = handle.recv().await.unwrap();
         assert!(matches!(update, EngineUpdate::Midi(MidiUpdate::Error(_))));
@@ -1837,7 +1828,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(TransportCommand::SendMessage(vec![0x90, 60, 100, 0]))
+            .handle_command(Command::Midi(MidiCommand::Send(vec![0x90, 60, 100, 0])))
             .await;
         let update = handle.recv().await.unwrap();
         assert!(matches!(update, EngineUpdate::Midi(MidiUpdate::Error(_))));
@@ -1858,7 +1849,9 @@ mod tests {
     async fn ignore_with_no_input_is_noop() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
-        conductor.handle_command(TransportCommand::Ignore).await;
+        conductor
+            .handle_command(Command::Midi(MidiCommand::Ignore))
+            .await;
         // Emits ActivePort(None) even when already off.
         let update = handle.recv().await.unwrap();
         assert_eq!(update, EngineUpdate::Midi(MidiUpdate::ActivePort(None)));
@@ -1871,10 +1864,10 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
         conductor
-            .handle_command(TransportCommand::Record {
+            .handle_command(Command::Midi(MidiCommand::Record {
                 start: false,
                 path: None,
-            })
+            }))
             .await;
         let update = handle.recv().await.unwrap();
         assert!(matches!(update, EngineUpdate::Midi(MidiUpdate::Error(_))));
@@ -1886,7 +1879,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let path = PathBuf::from("/tmp/test-autosave.mudl");
         conductor
-            .handle_command(TransportCommand::SetAutosavePath(path.clone()))
+            .handle_command(Command::Midi(MidiCommand::SetAutosavePath(path.clone())))
             .await;
         assert_eq!(conductor.op.pre_roll.next_autosave_path(), path);
     }
@@ -1898,9 +1891,9 @@ mod tests {
 
         // No real ports available in test environment — selector is rejected.
         conductor
-            .handle_command(TransportCommand::MidiInputPort(Some("Test Port".into())))
+            .handle_command(Command::Midi(MidiCommand::PortSetIn("Test Port".into())))
             .await;
-        assert_eq!(conductor.state.config.midi_input_port(), None);
+        assert_eq!(conductor.transport.state.config.midi_input_port(), None);
     }
 
     // 8.3.8 — pre-roll is empty on construction
@@ -1969,15 +1962,15 @@ mod tests {
 
     // ── Receive mode ─────────────────────────────────────────────────────────────
 
-    // 8.4.1 — TransportCommand::Receive sets input_mode to Receive
+    // 8.4.1 — MidiCommand::Receive sets input_mode to Receive
     #[tokio::test]
     async fn receive_command_sets_input_mode() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(TransportCommand::Receive {
+            .handle_command(Command::Midi(MidiCommand::Receive {
                 count: Some(4),
                 timeout: Some(std::time::Duration::from_secs(2)),
-            })
+            }))
             .await;
         assert!(matches!(
             conductor.op.input_mode,
@@ -1994,10 +1987,10 @@ mod tests {
     async fn receive_mode_does_not_activate_pre_roll() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(TransportCommand::Receive {
+            .handle_command(Command::Midi(MidiCommand::Receive {
                 count: Some(1),
                 timeout: None,
-            })
+            }))
             .await;
         assert!(!conductor.op.pre_roll_active);
     }
@@ -2135,9 +2128,9 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         // No output port open — expect an Error update, not a length rejection
         conductor
-            .handle_command(TransportCommand::SendMessage(vec![
+            .handle_command(Command::Midi(MidiCommand::Send(vec![
                 0xF0, 0x41, 0x10, 0x42, 0x12, 0xF7,
-            ]))
+            ])))
             .await;
         // If we reach here without panic the length guard is gone.
         // The error emitted will be "no MIDI output port selected" — that's correct.
@@ -2148,7 +2141,7 @@ mod tests {
     async fn send_raw_message_rejects_empty() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
-            .handle_command(TransportCommand::SendMessage(vec![]))
+            .handle_command(Command::Midi(MidiCommand::Send(vec![])))
             .await;
         // Should emit MidiUpdate::Error, not panic
     }

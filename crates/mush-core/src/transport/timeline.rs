@@ -10,8 +10,8 @@ use crate::transport::HasSamplePos;
 /// The clock reads them linearly via `next_event_idx`.
 ///
 /// # Type parameter
-/// `P` must be `Clone + Send + 'static` — the timeline is shared
-/// across threads via `Arc<RwLock<Vec<TimelineEvent<P>>>>`.
+/// `P` must be `Clone + Send + 'static` — the timeline is moved into
+/// `TransportEngine` at extraction (step 6, #134).
 #[derive(Debug, Clone)]
 pub struct TimelineEvent<P>
 where
@@ -24,12 +24,39 @@ where
     pub payload: P,
 }
 
+/// The data carried by a MIDI timeline event.
+///
+/// Owned by the Transport engine. Serialisation modules (`midi::serial`)
+/// import from here — this is the canonical definition.
+#[derive(Debug, Clone)]
+pub enum MidiPayload {
+    /// A raw MIDI message in MIDI wire format.
+    /// Two-byte messages (e.g. ProgramChange) use the third byte as 0.
+    Midi([u8; 3]),
+
+    /// A tempo change event, stored as BPM.
+    /// The timeline builder uses microseconds_per_beat internally during construction.
+    TempoChange(f64),
+}
+
 impl<P> HasSamplePos for TimelineEvent<P>
 where
     P: Clone + Send + 'static,
 {
     fn sample_pos(&self) -> u64 {
         self.sample_pos
+    }
+}
+
+/// Extract raw MIDI bytes from a `MidiPayload`.
+///
+/// Passed as a function pointer to `ClockArgs::extract_midi`.
+/// Returns `None` for non-MIDI payloads (e.g. `TempoChange`).
+/// Zero-cost, stateless, safe to call from the RT path.
+pub(crate) fn extract_midi_payload(p: &MidiPayload) -> Option<[u8; 3]> {
+    match p {
+        MidiPayload::Midi(bytes) => Some(*bytes),
+        MidiPayload::TempoChange(_) => None,
     }
 }
 

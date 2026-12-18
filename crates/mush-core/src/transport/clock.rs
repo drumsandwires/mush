@@ -7,12 +7,12 @@ use std::time::{Duration, Instant};
 
 use cpal::StreamConfig;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use crossbeam::queue::ArrayQueue;
 use thiserror::Error;
 use tracing::{debug, error, warn};
 
-use crate::audio::diag::DiagEvent;
-use crate::audio::timeline::TimelineEvent;
+use crate::transport::diag::DiagEvent;
+use crate::transport::rt::{RtQueue, RtSender};
+use crate::transport::timeline::TimelineEvent;
 use crate::transport::update::AudioUpdate;
 
 /// Number of frames per software clock tick.
@@ -59,9 +59,9 @@ where
     pub is_playing: Arc<AtomicBool>,
     pub next_event_idx: Arc<AtomicUsize>,
     pub timeline: Arc<RwLock<Vec<TimelineEvent<P>>>>,
-    pub midi_queue: Arc<ArrayQueue<[u8; 3]>>,
-    pub status_tx: tokio::sync::mpsc::Sender<AudioUpdate>,
-    pub diag_queue: Arc<ArrayQueue<DiagEvent>>,
+    pub midi_queue: RtQueue<[u8; 3]>,
+    pub status_tx: RtSender<AudioUpdate>,
+    pub diag_queue: RtQueue<DiagEvent>,
     pub sample_rate: u32,
     /// Extracts raw MIDI bytes from a payload.
     /// Returns `None` for non-MIDI payloads (e.g. `TempoChange`).
@@ -110,8 +110,8 @@ impl Clock {
             is_playing: Arc::clone(&args.is_playing),
             next_event_idx: Arc::clone(&args.next_event_idx),
             timeline: Arc::clone(&args.timeline),
-            midi_queue: Arc::clone(&args.midi_queue),
-            diag_queue: Arc::clone(&args.diag_queue),
+            midi_queue: args.midi_queue.clone(),
+            diag_queue: args.diag_queue.clone(),
             status_tx: args.status_tx.clone(),
             sample_rate: args.sample_rate,
             extract_midi: args.extract_midi,
@@ -204,7 +204,7 @@ impl Clock {
                 // because some platforms require the thread to be
                 // running before priority can be set.
                 if !rt_elevated {
-                    crate::audio::rt_priority::elevate_current_thread();
+                    crate::transport::rt_priority::elevate_current_thread();
                     rt_elevated = true;
                 }
 
@@ -357,10 +357,10 @@ impl Drop for Clock {
 pub fn dispatch_events<P>(
     timeline: &[TimelineEvent<P>],
     next_event_idx: &AtomicUsize,
-    midi_queue: &ArrayQueue<[u8; 3]>,
+    midi_queue: &RtQueue<[u8; 3]>,
     frame_end: u64,
     extract_midi: fn(&P) -> Option<[u8; 3]>,
-    diag_queue: &ArrayQueue<DiagEvent>, // ← new
+    diag_queue: &RtQueue<DiagEvent>,
 ) where
     P: Clone + Send + Sync + 'static,
 {
@@ -387,8 +387,7 @@ pub fn dispatch_events<P>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audio::timeline::TimelineEvent;
-    use crossbeam::queue::ArrayQueue;
+    use crate::transport::timeline::TimelineEvent;
     use std::sync::atomic::AtomicUsize;
 
     /// Minimal payload: either a MIDI note-on or a non-MIDI marker.
@@ -416,8 +415,8 @@ mod tests {
     }
 
     /// Returns a fresh diag queue sized for test use.
-    fn diag() -> ArrayQueue<DiagEvent> {
-        ArrayQueue::new(16)
+    fn diag() -> RtQueue<DiagEvent> {
+        RtQueue::new(16)
     }
 
     /// Events whose `sample_pos` is strictly less than `frame_end` must
@@ -432,7 +431,7 @@ mod tests {
             (44_100, TestPayload::Midi([0x80, 60, 0])),
         ]);
         let idx = AtomicUsize::new(0);
-        let queue = ArrayQueue::new(16);
+        let queue = RtQueue::new(16);
         let diag = diag();
 
         dispatch_events(&timeline, &idx, &queue, 44_100, extract, &diag);
@@ -453,7 +452,7 @@ mod tests {
             (1, TestPayload::Midi([0x90, 64, 80])),
         ]);
         let idx = AtomicUsize::new(0);
-        let queue = ArrayQueue::new(16);
+        let queue = RtQueue::new(16);
         let diag = diag();
 
         dispatch_events(&timeline, &idx, &queue, 100, extract, &diag);
@@ -470,7 +469,7 @@ mod tests {
     fn does_not_dispatch_events_at_or_after_frame_end() {
         let timeline = make_timeline(vec![(512, TestPayload::Midi([0x90, 60, 100]))]);
         let idx = AtomicUsize::new(0);
-        let queue = ArrayQueue::new(16);
+        let queue = RtQueue::new(16);
         let diag = diag();
 
         dispatch_events(&timeline, &idx, &queue, 512, extract, &diag);
@@ -485,7 +484,7 @@ mod tests {
     fn empty_timeline_does_not_panic() {
         let timeline: Vec<TimelineEvent<TestPayload>> = vec![];
         let idx = AtomicUsize::new(0);
-        let queue = ArrayQueue::new(16);
+        let queue = RtQueue::new(16);
         let diag = diag();
 
         dispatch_events(&timeline, &idx, &queue, 44_100, extract, &diag);

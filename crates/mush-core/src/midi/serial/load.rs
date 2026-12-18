@@ -1,26 +1,13 @@
-use crate::audio::timeline::TimelineEvent;
 use crate::midi::types::MidiLoadError;
+use crate::transport::timeline::TimelineEvent;
 use midly::{MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
 use mush_midi_codec::constants::{
     DEFAULT_US_PER_BEAT, MICROS_PER_MINUTE, PITCH_BEND_CENTER, STATUS_CONTROL_CHANGE,
     STATUS_NOTE_OFF, STATUS_NOTE_ON, STATUS_PITCH_BEND, STATUS_PROGRAM_CHANGE,
 };
 
+use crate::transport::timeline::MidiPayload;
 use std::path::Path;
-
-/// The data carried by a timeline event.
-#[derive(Debug, Clone)]
-pub enum MidiPayload {
-    /// A raw MIDI message — channel, note, velocity or equivalent.
-    /// Stored as three bytes matching the MIDI wire format.
-    /// Two-byte messages (e.g. ProgramChange) use the third byte as 0.
-    Midi([u8; 3]),
-
-    /// A tempo change event.
-    /// Stored as BPM for display — the timeline builder uses
-    /// microseconds_per_beat internally during construction.
-    TempoChange(f64),
-}
 
 /// Load a MIDI file from disk and build its timeline.
 ///

@@ -3,18 +3,22 @@ use predicates::prelude::PredicateBooleanExt;
 use predicates::str as pstr;
 use std::path::Path;
 
+const MASH_PATH: &str = "../target/release/mash";
+const MISH_PATH: &str = "../target/release/mish";
+const MUSH_PATH: &str = "../target/release/mush";
+
 // ── helpers ──────────────────────────────────────────────────────────────────
 
 fn mish() -> Command {
-    Command::new("../target/release/mish")
+    Command::new(MISH_PATH)
 }
 
 fn mash() -> Command {
-    Command::new("../target/release/mash")
+    Command::new(MASH_PATH)
 }
 
 fn mush() -> Command {
-    Command::new("../target/release/mush")
+    Command::new(MUSH_PATH)
 }
 
 fn fixture(name: &str) -> String {
@@ -267,10 +271,8 @@ fn test_mu_send_invalid_err() {
 // not from stdin. write_stdin() cannot drive it. Proper testing requires a
 // PTY harness such as expectrl. Tracked in #117.
 // Plugin-side also blocked by #116.
-
 #[cfg(target_os = "linux")]
 const VIRMIDI_IN: &str = "Virtual Raw MIDI 1-0:VirMIDI 1-0 20:0";
-
 #[cfg(target_os = "linux")]
 const VIRMIDI_OUT: &str = "Virtual Raw MIDI 1-1:VirMIDI 1-1 21:0";
 
@@ -290,7 +292,7 @@ fn test_mi_record_scale() -> Result<(), Box<dyn std::error::Error>> {
     // Wire VirMIDI 1-1 OUT -> VirMIDI 1-0 IN
     Command::new("aconnect").args(["21:0", "20:0"]).status()?;
 
-    let mut child = Command::new("../target/release/mish")
+    let mut child = Command::new(MISH_PATH)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -372,7 +374,7 @@ fn test_mu_record_scale() -> Result<(), Box<dyn std::error::Error>> {
     // Wire VirMIDI 1-1 OUT -> VirMIDI 1-0 IN
     Command::new("aconnect").args(["21:0", "20:0"]).status()?;
 
-    let mut child = Command::new("../target/release/mush")
+    let mut child = Command::new(MUSH_PATH)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -614,9 +616,11 @@ fn test_mush_banner() {
 
 #[test]
 fn test_mash_cmd_devices() {
-    assert_cmd::Command::new("../target/release/mash")
+    assert_cmd::Command::new(MASH_PATH)
         .write_stdin("devices\nquit\n")
         .assert()
         .success()
+        // .stderr(pstr::contains("ALSA lib"))
+        .stdout(pstr::contains("Host:"))
         .stdout(pstr::contains("Bye!"));
 }

@@ -19,7 +19,7 @@ nu-plugin-test-support = "0.116"  # match your nu-plugin version exactly
 nu-protocol = { workspace = true }
 tokio = { workspace = true }
 anyhow    = { workspace = true }
-kdl   = { workspace = true }
+kdl   =  { workspace = true } 
 midir = { workspace = true }
 
 [dev-dependencies.mash-shell]
