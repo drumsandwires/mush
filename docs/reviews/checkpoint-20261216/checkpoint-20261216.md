@@ -3,7 +3,7 @@
 Date: [fill in]
 Repo: mush workspace (crates: mush-core, mush-shell, mish-shell, mash-shell,
 mudld, mush-tracing, mush-midi-codec, log-alsa, nu_plugin_midi,
-nu_plugin_live_audio, tests/)
+nu_plugin_live_audio, testing/)
 
 ## State
 
@@ -82,7 +82,7 @@ nu_plugin_live_audio, tests/)
 - Delete midi-experiment.yml and branch experiment/ci-virmidi if present.
 - `grep -rn "TODO(#<" crates/ .github/ .config/` and fill in issue numbers.
 - Add README badges now that the workflow is on develop.
-- `grep -rn 'ignore = "needs ALSA' crates/ tests/` lists ignored tests.
+- `grep -rn 'ignore = "needs ALSA' crates/ testing/` lists ignored tests.
 
 ## DESIGN.md and diagrams: known stale or missing
 

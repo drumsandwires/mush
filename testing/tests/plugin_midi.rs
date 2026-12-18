@@ -42,7 +42,7 @@ fn make_plugin() -> Result<MidiPlugin, Box<dyn std::error::Error>> {
 }
 
 fn repo_root() -> std::path::PathBuf {
-    // CARGO_MANIFEST_DIR is tests/ — go up one level to the workspace root.
+    // CARGO_MANIFEST_DIR is testing/ — go up one level to the workspace root.
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("workspace root")
@@ -165,7 +165,7 @@ fn test_nu_midi_port_set_invalid_does_not_clear_port() -> Result<(), Box<dyn std
 
 #[test]
 fn test_nu_midi_load_mid_ok() -> Result<(), Box<dyn std::error::Error>> {
-    let path = repo_root().join("tests/fixtures/test.mid");
+    let path = repo_root().join("testing/fixtures/test.mid");
     plugin_test(make_plugin()?)?.eval(&format!("midi load '{}'", path.display()))?;
     Ok(())
 }
@@ -174,7 +174,7 @@ fn test_nu_midi_load_mid_ok() -> Result<(), Box<dyn std::error::Error>> {
 
 #[test]
 fn test_nu_midi_load_mudl_ok() -> Result<(), Box<dyn std::error::Error>> {
-    let path = repo_root().join("tests/fixtures/test.mudl");
+    let path = repo_root().join("testing/fixtures/test.mudl");
     plugin_test(make_plugin()?)?.eval(&format!("midi load '{}'", path.display()))?;
     Ok(())
 }
@@ -183,7 +183,7 @@ fn test_nu_midi_load_mudl_ok() -> Result<(), Box<dyn std::error::Error>> {
 
 #[test]
 fn test_nu_midi_play_ok() -> Result<(), Box<dyn std::error::Error>> {
-    let path = repo_root().join("tests/fixtures/test.mid");
+    let path = repo_root().join("testing/fixtures/test.mid");
     let mut pt = plugin_test(make_plugin()?)?;
     pt.eval(&format!("midi load '{}'", path.display()))?;
     pt.eval("midi play")?;
@@ -204,7 +204,7 @@ fn test_nu_midi_stop_no_play_ok() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 fn test_nu_pipeline_open_midi_play() {
     Command::new("nu")
-        .args(["-c", "open tests/fixtures/test.mudl | midi play"])
+        .args(["-c", "open testing/fixtures/test.mudl | midi play"])
         .current_dir(repo_root())
         .assert()
         .success();

@@ -8,7 +8,7 @@ members = [
     "crates/nu_plugin_midi",
     "crates/nu_plugin_live_audio",
     "crates/mudld",
-    "tests",
+    "testing",
     "crates/mush-tracing",
     "crates/log-alsa",
 ]

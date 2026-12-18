@@ -248,7 +248,8 @@ mod tests {
     use crate::transport::timeline::MidiPayload;
     use std::path::PathBuf;
 
-    const TEST_MID: &[u8] = include_bytes!("../../../../../tests/fixtures/test.mid");
+    // TODO: Fix fragile save path.
+    const TEST_MID: &[u8] = include_bytes!("../../../../../testing/fixtures/test.mid");
     const SAMPLE_RATE: u32 = 44_100;
     const INITIAL_BPM: f64 = 120.0;
 

@@ -118,31 +118,29 @@ Smoke tests (`💨`) and deferred features (`🔮`) are set manually.
 ### Automated Tests
 
 <!-- COVERAGE-MATRIX:BEGIN -->
-
-| Command                  | Tier  | mish | mash | mush | nu_midi | nu_audio | Blocker           |
-| ------------------------ | ----- | ---- | ---- | ---- | ------- | -------- | ----------------- |
-| `version`                | I+P   | ✅    | ✅    | ✅    | ⬜       | ⬜        |                   |
-| `ports`                  | I+P   | ✅    | N/A  | ✅    | ✅       | N/A      |                   |
-| `port` get               | I+P   | ✅    | N/A  | ✅    | ✅       | N/A      |                   |
-| `port` set               | I+P   | ✅    | N/A  | ✅    | ✅       | N/A      | ~~#79~~ ~~#80~~   |
-| `load` .mid              | I+P   | ✅    | N/A  | ✅    | ✅       | N/A      | ~~#90~~           |
-| `load` .mudl             | I+P   | ✅    | N/A  | ✅    | ✅       | N/A      | ~~#90~~           |
-| `play`                   | I+S   | ✅    | N/A  | ✅    | ✅       | N/A      | ~~#82~~ ~~#83~~   |
-| `stop`                   | I+P   | ✅    | N/A  | ✅    | ✅       | N/A      |                   |
-| `pipeline play`          | P     | N/A  | N/A  | N/A  | ✅       | N/A      |                   |
-| `pipeline play` filtered | P     | N/A  | N/A  | N/A  | ✅       | N/A      |                   |
-| `send`                   | U+I+P | ✅    | N/A  | ✅    | ✅       | N/A      |                   |
-| `monitor`                | S     | 💨   | N/A  | 💨   | 💨      | N/A      | ~~#116~~ ~~#117~~ |
-| `record`                 | S     | 💨   | N/A  | 💨   | 💨      | N/A      |                   |
-| `save` .mudl             | I+P   | ✅    | N/A  | ✅    | ✅       | N/A      |                   |
-| `save` .mid              | I+P   | ✅    | N/A  | ✅    | ✅       | N/A      |                   |
-| `audio hosts`            | I+P   | N/A  | ✅    | ✅    | N/A     | ✅        |                   |
-| `audio host` get         | I+P   | N/A  | ✅    | ✅    | N/A     | ✅        |                   |
-| `audio host` set         | I+P   | N/A  | ✅    | ✅    | N/A     | ✅        |                   |
-| `audio devices`          | I+P   | N/A  | ✅    | ✅    | N/A     | ✅        |                   |
-| `audio device` get       | I+P   | N/A  | ✅    | ✅    | N/A     | ✅        |                   |
-| `audio device` set       | I+P   | N/A  | 🔮   | 🔮   | N/A     | 🔮       |                   |
-
+| Command | Tier | mish | mash | mush | nu_midi | nu_audio | Blocker |
+|---------|------|------|------|------|---------|----------|---------|
+| `version` | I+P | ✅ | ✅ | ✅ | ⬜ | ⬜ | |
+| `ports` | I+P | ✅ | N/A | ✅ | ✅ | N/A | |
+| `port` get | I+P | ✅ | N/A | ✅ | ✅ | N/A | |
+| `port` set | I+P | ✅ | N/A | ✅ | ✅ | N/A | ~~#79~~ ~~#80~~ |
+| `load` .mid | I+P | ✅ | N/A | ✅ | ✅ | N/A | ~~#90~~ |
+| `load` .mudl | I+P | ✅ | N/A | ✅ | ✅ | N/A | ~~#90~~ |
+| `play` | I+S | ✅ | N/A | ✅ | ✅ | N/A | ~~#82~~ ~~#83~~ |
+| `stop` | I+P | ✅ | N/A | ✅ | ✅ | N/A | |
+| `pipeline play` | P | N/A | N/A | N/A | ✅ | N/A | |
+| `pipeline play` filtered | P | N/A | N/A | N/A | ✅ | N/A | |
+| `send` | U+I+P | ✅ | N/A | ✅ | ✅ | N/A | |
+| `monitor` | S | 🚧 | N/A | 🚧 | 🚧 | N/A | #116 #117 |
+| `record` | S | 💨 | N/A | 💨 | 💨 | N/A | |
+| `save` .mudl | I+P | ✅ | N/A | ✅ | ✅ | N/A | |
+| `save` .mid | I+P | ✅ | N/A | ✅ | ✅ | N/A | |
+| `audio hosts` | I+P | N/A | ✅ | ✅ | N/A | ✅ | |
+| `audio host` get | I+P | N/A | ✅ | ✅ | N/A | ✅ | |
+| `audio host` set | I+P | N/A | ✅ | ✅ | N/A | ✅ | |
+| `audio devices` | I+P | N/A | ✅ | ✅ | N/A | ✅ | |
+| `audio device` get | I+P | N/A | ✅ | ✅ | N/A | ✅ | |
+| `audio device` set | I+P | N/A | 🔮 | 🔮 | N/A | 🔮 | |
 <!-- COVERAGE-MATRIX:END -->
 
 ### Manual Tests
@@ -216,7 +214,7 @@ confirming the RT path is operating within capacity under typical conditions.
 **Procedure:**
 
     mish
-    mish> load tests/fixtures/test.mid
+    mish> load testing/fixtures/test.mid
     mish> play
     # let run for full duration (~8 seconds at 120 BPM)
     mish> stop
@@ -245,7 +243,7 @@ appear when `RUST_LOG=debug` is set.
 **Procedure:**
 
     RUST_LOG=debug mish 2>mish-debug.log <<EOF
-    load tests/fixtures/test.mid
+    load testing/fixtures/test.mid
     play
     stop
     exit
@@ -276,7 +274,7 @@ assert log contains expected span names.
 
 **Procedure:**
 
-    RUST_LOG=debug midi load tests/fixtures/test.mid 2>plugin-debug.log
+    RUST_LOG=debug midi load testing/fixtures/test.mid 2>plugin-debug.log
     grep "command{cmd=\"load\"}" plugin-debug.log
     
     RUST_LOG=debug midi play 2>>plugin-debug.log
@@ -310,7 +308,7 @@ normal load/play/stop conditions.
 **Procedure:**
 
     mish
-    mish> load tests/fixtures/test.mid
+    mish> load testing/fixtures/test.mid
     mish> play
     # let run for full duration
     mish> stop
@@ -342,7 +340,7 @@ cleanly without panic.
 **Procedure:**
 
     mish
-    mish> load tests/fixtures/long.mid
+    mish> load testing/fixtures/long.mid
     mish> play
     # after ~5 seconds, disconnect MIDI port
     # observe log output
@@ -371,7 +369,7 @@ faster than it is drained.
 **Procedure:**
 
     mish
-    mish> load tests/fixtures/dense.mid
+    mish> load testing/fixtures/dense.mid
     mish> play
     mish> stop
     mish> exit
@@ -705,12 +703,12 @@ or empty list marker.
 
     # Shell
     mish <<EOF
-    load tests/fixtures/test.mid
+    load testing/fixtures/test.mid
     exit
     EOF
     
     # Plugin
-    nu -c "midi load tests/fixtures/test.mid"
+    nu -c "midi load testing/fixtures/test.mid"
 
 **Expected:**
 
@@ -733,12 +731,12 @@ or empty list marker.
 
     # Shell
     mish <<EOF
-    load tests/fixtures/test.mudl
+    load testing/fixtures/test.mudl
     exit
     EOF
     
     # Plugin
-    nu -c "midi load tests/fixtures/test.mudl"
+    nu -c "midi load testing/fixtures/test.mudl"
 
 **Expected:**
 
@@ -762,7 +760,7 @@ or empty list marker.
 **Procedure:**
 
     mish <<EOF
-    load tests/fixtures/test.mid
+    load testing/fixtures/test.mid
     play
     stop
     exit
@@ -799,7 +797,7 @@ markers; audible verification is manual.
     
     # Stop after play
     mish <<EOF
-    load tests/fixtures/test.mid
+    load testing/fixtures/test.mid
     play
     stop
     exit
@@ -822,7 +820,7 @@ markers; audible verification is manual.
 
 **Procedure:**
 
-    nu -c "open tests/fixtures/test.mudl | midi play"
+    nu -c "open testing/fixtures/test.mudl | midi play"
 
 **Expected:**
 
@@ -840,7 +838,7 @@ markers; audible verification is manual.
 
 **Procedure:**
 
-    nu -c "open tests/fixtures/test.mudl | where note > 60 | midi play"
+    nu -c "open testing/fixtures/test.mudl | where note > 60 | midi play"
 
 **Expected:**
 
@@ -955,7 +953,7 @@ delivery and error path.
 **Procedure:**
 
     mish <<EOF
-    load tests/fixtures/test.mid
+    load testing/fixtures/test.mid
     save /tmp/out.mudl
     exit
     EOF
@@ -964,7 +962,7 @@ delivery and error path.
     ls -lh /tmp/out.mudl
     
     # Plugin
-    nu -c "midi load tests/fixtures/test.mid; midi save /tmp/out.mudl"
+    nu -c "midi load testing/fixtures/test.mid; midi save /tmp/out.mudl"
 
 **Expected:**
 
@@ -985,7 +983,7 @@ load assertion.
 **Procedure:**
 
     mish <<EOF
-    load tests/fixtures/test.mid
+    load testing/fixtures/test.mid
     save /tmp/out.mid
     exit
     EOF

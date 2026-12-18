@@ -25,7 +25,7 @@ impl<E: Expect> ReplSession<E> {
 /// Resolves the path to a workspace binary built by Cargo.
 pub fn cargo_bin(name: &str) -> PathBuf {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let workspace_root = manifest_dir.parent().expect("tests/ has no parent");
+    let workspace_root = manifest_dir.parent().expect("testing/ has no parent");
 
     let target_dir = std::env::var("CARGO_TARGET_DIR")
         .map(PathBuf::from)

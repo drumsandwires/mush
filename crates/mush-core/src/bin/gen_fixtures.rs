@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 fn main() {
     let arg = std::env::args().nth(1).unwrap_or_else(|| "all".to_string());
 
-    let out_dir = Path::new("tests/fixtures");
+    let out_dir = Path::new("testing/fixtures");
     std::fs::create_dir_all(out_dir).unwrap();
 
     match arg.as_str() {

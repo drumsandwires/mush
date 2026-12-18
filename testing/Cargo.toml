@@ -3,13 +3,13 @@ name = "tests"
 version = "0.1.0"
 edition = "2024"
 
-[[test]]
-name = "plugin_midi"
-path = "tests/plugin_midi.rs"
-
-[[test]]
-name = "plugin_live_audio"
-path = "tests/plugin_live_audio.rs"
+# [[test]]
+# name = "plugin_midi"
+# path = "tests/plugin_midi.rs"
+#
+# [[test]]
+# name = "plugin_live_audio"
+# path = "tests/plugin_live_audio.rs"
 
 [dev-dependencies]
 trycmd = "1.2.1"
