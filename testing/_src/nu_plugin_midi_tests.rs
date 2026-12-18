@@ -1,4 +1,4 @@
-// mush/tests/src/nu_plugin_midi_tests.rs
+// mush/testing/src/nu_plugin_midi_tests.rs
 //
 // nu-plugin-midi is registered with nushell rather than spawned as a
 // standalone REPL, so PTY-based testing via expectrl is not applicable here.

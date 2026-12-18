@@ -68,7 +68,7 @@ def main [] {
     # ─── 5. Load a MIDI file ──────────────────────────────────────────────────────
 
     heading "5. Load a MIDI file"
-    let midi_file = (ask "Path to MIDI file" "tests/fixtures/test.mid")
+    let midi_file = (ask "Path to MIDI file" "testing/fixtures/test.mid")
     info $"Loading ($midi_file)"
     code $"midi load ($midi_file)"
     midi load $midi_file

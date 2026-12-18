@@ -21,7 +21,7 @@
 ### 1.2 Baseline
 
 - [x] 1.2.1 Confirm all existing tests pass
-- [x] 1.2.2 Add `tests/fixtures/test.mid`
+- [x] 1.2.2 Add `testing/fixtures/test.mid`
 - [x] 1.2.3 Confirm `trycmd` snapshots are current
 - [x] 1.2.4 Confirm nushell plugin tests pass
 
@@ -584,7 +584,7 @@ Deferred to post-First Release:
 - [x] Replace `eprintln!` in `mush-core/src/sink.rs` → `tracing::warn!`
 - [x] Replace `eprintln!` in `mush-core/src/audio/engine.rs` → `tracing::error!`
 - [x] Replace `eprintln!` in `mush-core/src/shell.rs` → `tracing::error!`
-- [x] Remove obsolete `eprintln!` scaffolding in `tests/_src/mash_tests.rs`
+- [x] Remove obsolete `eprintln!` scaffolding in `testing/_src/mash_tests.rs`
 - [x] Startup log line — `tracing::info!` with `version::compact()`
 - [x] Full version detail — `tracing::debug!` with `version::long()`
 

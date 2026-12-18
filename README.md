@@ -86,7 +86,7 @@ to list them, for example `mask build`, `mask test` and `mask pr-check`.
 - `crates/nu_plugin_midi`, `nu_plugin_live_audio`: Nushell plugins
 - `crates/mush-tracing`: tracing setup, optional `tokio-console` feature
 - `crates/log-alsa`: ALSA log handling (currently unused by `mush-core`)
-- `tests/`: workspace integration tests
+- `testing/`: workspace integration tests
 - `docs/`: design and supplementary documentation
 
 See [`docs/DESIGN.md`](./docs/DESIGN.md) for the architecture and

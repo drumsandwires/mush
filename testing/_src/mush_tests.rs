@@ -1,4 +1,4 @@
-// mush/tests/src/mush_tests.rs
+// mush/testing/src/mush_tests.rs
 mod common {
     include!("lib.rs");
 }

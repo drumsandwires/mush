@@ -212,7 +212,8 @@ fn midi_message_to_payload(channel: u8, message: MidiMessage) -> Option<MidiPayl
 mod tests {
     use super::*;
 
-    const TEST_MID: &[u8] = include_bytes!("../../../../../tests/fixtures/test.mid");
+    // TODO: Fix fragile load path
+    const TEST_MID: &[u8] = include_bytes!("../../../../../testing/fixtures/test.mid");
 
     #[test]
     fn timeline_is_non_empty() {

@@ -1705,7 +1705,7 @@ mod tests {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let path = std::path::PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../tests/fixtures/test.mid"
+            "/../../testing/fixtures/test.mid"
         ));
 
         // Simulate a non-zero playhead as if playback had run to completion
@@ -1737,7 +1737,7 @@ mod tests {
         let mut handle = conductor.subscribe();
         let path = std::path::PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../tests/fixtures/test.mid"
+            "/../../testing/fixtures/test.mid"
         ));
         conductor
             .handle_command(Command::File(FileCommand::LoadMidi(path)))
