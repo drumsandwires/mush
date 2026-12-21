@@ -60,23 +60,14 @@ jobs:
           name: diagrams
           path: rendered/
 
-  # Windows is unsupported. The build is expected to fail. Never make it required.
+  # Windows builds with reduced functionality: there is no ZMQ transport yet
+  # (see #<windows-zmq-issue>). This job checks that it compiles. It runs no tests.
   windows:
-    name: build (windows, expected to fail)
+    name: build (windows)
     runs-on: windows-latest
     timeout-minutes: 45
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - id: check
-        run: cargo check --workspace --all-targets
-      - if: always()
-        shell: bash
-        run: |
-          if [ "${{ steps.check.outcome }}" = "success" ]; then
-            echo "::notice title=Windows build::Windows now builds. Consider promoting it."
-          else
-            echo "::warning title=Windows build::Failed as expected (unsupported)."
-          fi
+      - run: cargo check --workspace --all-targets
