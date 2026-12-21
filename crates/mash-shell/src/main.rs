@@ -56,7 +56,7 @@ impl Shell for MashShell {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() {
     let cli = Cli::parse();
     let app_name = Cli::command().get_name().to_owned();
 
@@ -76,5 +76,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "linux")]
     log_alsa::set_error_handler();
 
-    mush_core::shell::run(MashShell, addrs::CMD_INPROC, addrs::PUB_INPROC, 44_100).await?
+    let result =
+        mush_core::shell::run(MashShell, addrs::CMD_INPROC, addrs::PUB_INPROC, 44_100).await;
+
+    // before: ....expect("shell exited with error");
+    if let Err(e) = result {
+        eprintln!("mish: {e}");
+        std::process::exit(1);
+    }
 }
