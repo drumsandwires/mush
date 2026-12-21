@@ -33,7 +33,7 @@ use std::io::{Write, stdout};
 use crate::{
     transport::Command,
     transport::update::{EngineUpdate, MidiUpdate, TransportStatus, TransportUpdate},
-    ux::zmq_client::ZmqClient,
+    wire::zmq::ZmqClient,
 };
 
 /// Which view is active in the live view TUI.

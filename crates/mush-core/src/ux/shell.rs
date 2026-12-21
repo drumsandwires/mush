@@ -10,7 +10,7 @@ use crate::{
     conductor::Conductor,
     transport::update::{EngineUpdate, MidiUpdate},
     ux::sink::{EngineSink, ReedlineSink},
-    ux::zmq_client::ZmqClient,
+    wire::zmq::ZmqClient,
 };
 
 #[cfg(feature = "reedline-shell")]

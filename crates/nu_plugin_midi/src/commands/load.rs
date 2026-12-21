@@ -1,6 +1,6 @@
 use mush_core::transport::{Command, FileCommand};
 use mush_core::update::{EngineUpdate, FileUpdate, MidiUpdate};
-use mush_core::zmq_client::ZmqSubscriber;
+use mush_core::wire::zmq::ZmqSubscriber;
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
 use nu_protocol::{LabeledError, Signature, Span, SyntaxShape, Type, Value};
 

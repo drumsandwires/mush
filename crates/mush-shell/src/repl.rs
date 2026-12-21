@@ -3,7 +3,7 @@ use mush_core::Response;
 use mush_core::transport::command::{
     AudioCommand as CoreAudio, Command, FileCommand, MidiCommand as CoreMidi, TransportCommand,
 };
-use mush_core::zmq_client::ZmqClient;
+use mush_core::wire::zmq::ZmqClient;
 use mush_tracing::tracing;
 use std::path::PathBuf;
 

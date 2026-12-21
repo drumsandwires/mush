@@ -4,7 +4,7 @@ mod version;
 
 use clap::{CommandFactory, Parser};
 use mush_core::shell::Shell;
-use mush_core::zmq_client::ZmqClient;
+use mush_core::wire::zmq::ZmqClient;
 use mush_core::{Response, addrs};
 use mush_tracing::tracing;
 use std::path::PathBuf;
