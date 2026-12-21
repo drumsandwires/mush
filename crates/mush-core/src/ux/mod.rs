@@ -5,4 +5,3 @@ pub mod live_view;
 pub mod shell;
 pub mod sink;
 pub mod subscription;
-pub mod zmq_transport;

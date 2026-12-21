@@ -34,7 +34,11 @@ impl Context {
 pub struct ZmqClient;
 
 impl ZmqClient {
-    pub fn connect(_ctx: &Context, _cmd_addr: &str, _pub_addr: &str) -> Result<Self, TransportError> {
+    pub fn connect(
+        _ctx: &Context,
+        _cmd_addr: &str,
+        _pub_addr: &str,
+    ) -> Result<Self, TransportError> {
         Err(TransportError(MSG))
     }
 
@@ -70,3 +74,24 @@ impl ZmqSubscriber {
         None
     }
 }
+
+// crates/mush-core/src/wire/zmq/unsupported.rs  (append)
+
+/// Server side of the ZMQ transport. Not available on this platform.
+pub struct ZmqTransport;
+
+impl ZmqTransport {
+    pub fn bind(_ctx: &Context, _cmd_addr: &str, _pub_addr: &str) -> Result<Self, TransportError> {
+        tracing::warn!("{MSG}");
+        Err(TransportError(MSG))
+    }
+
+    pub async fn recv_command(&mut self) -> Option<Command> {
+        None
+    }
+
+    pub async fn send_update(&mut self, _update: &EngineUpdate) -> Result<(), String> {
+        Err(MSG.into())
+    }
+}
+

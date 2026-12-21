@@ -39,7 +39,7 @@ pub async fn run<S: Shell + 'static>(
     cmd_addr: &str,
     pub_addr: &str,
     sample_rate: u32,
-) -> Result<(), tmq::TmqError> {
+) -> Result<(), crate::wire::WireError> {
     let printer = ExternalPrinter::<String>::new(32);
 
     let (mut conductor, _midi_queue, _transport_tx, _audio_tx, _midi_tx) =
