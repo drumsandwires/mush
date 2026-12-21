@@ -94,4 +94,3 @@ impl ZmqTransport {
         Err(MSG.into())
     }
 }
-
