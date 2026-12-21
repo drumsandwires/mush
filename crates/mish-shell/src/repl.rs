@@ -3,7 +3,7 @@ use mush_core::Response;
 use mush_core::midi::classify::message_type;
 use mush_core::transport::{Command, FileCommand, MidiCommand, TransportCommand};
 use mush_core::update::{EngineUpdate, MidiUpdate};
-use mush_core::zmq_client::ZmqClient;
+use mush_core::wire::zmq::ZmqClient;
 use mush_tracing::tracing;
 use std::path::PathBuf;
 

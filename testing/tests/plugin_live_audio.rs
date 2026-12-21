@@ -1,5 +1,5 @@
 use mush_core::conductor::Conductor;
-use mush_core::zmq_client::ZmqClient;
+use mush_core::wire::zmq::ZmqClient;
 use nu_plugin_live_audio::AudioPlugin;
 use nu_plugin_test_support::PluginTest;
 use nu_protocol::{Span, Value};

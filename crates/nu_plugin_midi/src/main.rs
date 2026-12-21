@@ -1,7 +1,7 @@
 // crates/nu_plugin_midi/src/main.rs
 
 use mush_core::conductor::Conductor;
-use mush_core::zmq_client::ZmqClient;
+use mush_core::wire::zmq::ZmqClient;
 use mush_tracing::tracing;
 use nu_plugin::{MsgPackSerializer, serve_plugin};
 use nu_plugin_midi::MidiPlugin;

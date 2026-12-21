@@ -11,7 +11,6 @@ nu-plugin        = { workspace = true }
 nu-protocol      = { workspace = true }
 tokio            = { workspace = true }
 anyhow           = { workspace = true }
-tmq              = { workspace = true }
 shadow-rs        = { workspace = true }
 tracing     = { workspace = true } 
 mush-core        = { workspace = true }

@@ -4,7 +4,7 @@ mod version;
 
 use clap::{CommandFactory, Parser};
 use mush_core::shell::Shell;
-use mush_core::zmq_client::ZmqClient;
+use mush_core::wire::zmq::ZmqClient;
 use mush_core::{Response, addrs};
 use mush_tracing::tracing;
 use std::path::PathBuf;
@@ -90,7 +90,10 @@ async fn main() {
     tracing::info!(shell = app_name, version = version::compact(), "starting");
     tracing::debug!(version = version::long(), "full version");
 
-    mush_core::shell::run(MishShell, addrs::CMD_INPROC, addrs::PUB_INPROC, 44_100)
-        .await
-        .expect("shell exited with error");
+    let result =
+        mush_core::shell::run(MishShell, addrs::CMD_INPROC, addrs::PUB_INPROC, 44_100).await;
+    if let Err(e) = result {
+        eprintln!("mish: {e}");
+        std::process::exit(1);
+    }
 }

@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 use mush_core::Response;
 use mush_core::transport::command::{AudioCommand, Command, FileCommand, TransportCommand};
-use mush_core::zmq_client::ZmqClient;
+use mush_core::wire::zmq::ZmqClient;
 use mush_tracing::tracing;
 use std::path::PathBuf;
 

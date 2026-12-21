@@ -1,6 +1,6 @@
 use mush_core::transport::{Command, MidiCommand};
 use mush_core::update::{EngineUpdate, MidiUpdate};
-use mush_core::zmq_client::ZmqSubscriber;
+use mush_core::wire::zmq::ZmqSubscriber;
 use mush_midi_codec::Style;
 use nu_plugin::{EvaluatedCall, PluginCommand};
 use nu_protocol::{

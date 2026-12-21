@@ -31,7 +31,7 @@ use crate::transport::update::{
     AudioUpdate, EngineUpdate, FileUpdate, MidiUpdate, TransportUpdate,
 };
 use crate::ux::subscription::{Subscription, subscription};
-use crate::ux::zmq_transport::ZmqTransport;
+use crate::wire::zmq::ZmqTransport;
 
 /// Capacity of the audio and MIDI update channels.
 /// 64 updates is sufficient for a 100ms reporting interval at
@@ -186,7 +186,7 @@ impl ConductorState {
 /// conductor.run().await;
 /// ```
 pub struct Conductor {
-    ctx: tmq::Context,
+    ctx: crate::wire::zmq::Context,
     zmq_transport: ZmqTransport,
 
     #[allow(dead_code)]
@@ -247,9 +247,9 @@ impl Conductor {
             mpsc::Sender<AudioUpdate>,
             mpsc::Sender<MidiUpdate>,
         ),
-        tmq::TmqError,
+        crate::wire::WireError,
     > {
-        let ctx = tmq::Context::new();
+        let ctx = crate::wire::zmq::Context::new();
         let zmq = ZmqTransport::bind(&ctx, cmd_addr, pub_addr)?;
 
         let (transport_tx, transport_rx) = mpsc::channel(CHANNEL_CAPACITY);
@@ -295,7 +295,7 @@ impl Conductor {
     ///
     /// Pass this to `ZmqClient::connect` when deploying in the same
     /// process — inproc transport requires a shared context.
-    pub fn context(&self) -> &tmq::Context {
+    pub fn context(&self) -> &crate::wire::zmq::Context {
         &self.ctx
     }
 

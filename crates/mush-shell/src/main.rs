@@ -5,7 +5,7 @@ mod version;
 use clap::{CommandFactory, Parser};
 // #[cfg(target_os = "linux")]
 use mush_core::shell::Shell;
-use mush_core::zmq_client::ZmqClient;
+use mush_core::wire::zmq::ZmqClient;
 use mush_core::{Response, addrs};
 use mush_tracing::tracing;
 use std::path::PathBuf;
@@ -75,7 +75,10 @@ async fn main() {
     #[cfg(target_os = "linux")]
     log_alsa::set_error_handler();
 
-    mush_core::shell::run(MushShell, addrs::CMD_INPROC, addrs::PUB_INPROC, 44_100)
-        .await
-        .expect("shell exited with error");
+    let result =
+        mush_core::shell::run(MushShell, addrs::CMD_INPROC, addrs::PUB_INPROC, 44_100).await;
+    if let Err(e) = result {
+        eprintln!("mish: {e}");
+        std::process::exit(1);
+    }
 }

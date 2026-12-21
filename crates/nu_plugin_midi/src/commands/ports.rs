@@ -4,7 +4,7 @@ use crate::MidiPlugin;
 use mush_core::midi::types::MidiPortDirection;
 use mush_core::transport::command::{Command, MidiCommand};
 use mush_core::update::{EngineUpdate, MidiUpdate};
-use mush_core::zmq_client::ZmqSubscriber;
+use mush_core::wire::zmq::ZmqSubscriber;
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
 use nu_protocol::{LabeledError, Signature, Span, Type, Value};
 

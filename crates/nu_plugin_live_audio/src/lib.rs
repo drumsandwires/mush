@@ -1,7 +1,7 @@
 mod commands;
 
 use mush_core::subscription::SubscriptionHandle;
-use mush_core::zmq_client::ZmqClient;
+use mush_core::wire::zmq::ZmqClient;
 use nu_plugin::{Plugin, PluginCommand};
 use std::sync::Mutex;
 use tokio::runtime::Handle;

@@ -1,7 +1,9 @@
 use crate::transport::Command;
 use crate::transport::update::EngineUpdate;
 use futures::{SinkExt, StreamExt};
-use tmq::{Context, dealer, subscribe};
+use tmq::{dealer, subscribe};
+
+pub use tmq::Context;
 
 /// Client-side ZMQ transport.
 ///
