@@ -54,7 +54,7 @@ impl Shell for MishShell {
 }
 
 #[tokio::main]
-async fn main() {
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
     let app_name = Cli::command().get_name().to_owned();
 
@@ -90,7 +90,5 @@ async fn main() {
     tracing::info!(shell = app_name, version = version::compact(), "starting");
     tracing::debug!(version = version::long(), "full version");
 
-    mush_core::shell::run(MishShell, addrs::CMD_INPROC, addrs::PUB_INPROC, 44_100)
-        .await
-        .expect("shell exited with error");
+    mush_core::shell::run(MishShell, addrs::CMD_INPROC, addrs::PUB_INPROC, 44_100).await?
 }
