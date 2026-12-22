@@ -1489,7 +1489,7 @@ mod tests {
     }
 
     // 6.3.1 — Play command starts clock and emits TransportStarted
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn play_emits_transport_started() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
@@ -1510,7 +1510,7 @@ mod tests {
     }
 
     // 6.3.2 — Stop command drops clock and emits TransportStopped
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn stop_emits_transport_stopped() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
@@ -1534,7 +1534,7 @@ mod tests {
     }
 
     // 6.3.3 — Second Play is a no-op (clock already running)
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn double_play_is_noop() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
@@ -1556,7 +1556,7 @@ mod tests {
     }
 
     // 8.3.7 — SetBpm updates TransportState
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn set_bpm_updates_state() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
@@ -1566,7 +1566,7 @@ mod tests {
     }
 
     // 8.3.7 — Seek updates playhead and next_event_idx
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn seek_updates_playhead() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
@@ -1583,7 +1583,7 @@ mod tests {
     }
 
     // 8.3.7 — QueueEvent uses live BPM from TransportState
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn queue_event_uses_live_bpm() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
@@ -1601,7 +1601,7 @@ mod tests {
     }
 
     // 6.3.5 — Update reaches SubscriptionHandle
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn update_reaches_subscription_handle() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
@@ -1616,7 +1616,7 @@ mod tests {
     }
 
     // 6.3.6 — Closed subscription is removed cleanly
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn closed_subscription_removed_cleanly() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let handle = conductor.subscribe();
@@ -1628,7 +1628,7 @@ mod tests {
     }
 
     // 6.3.10 — Multiple subscriptions all receive update
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn multiple_subscriptions_all_receive_update() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle_a = conductor.subscribe();
@@ -1644,14 +1644,14 @@ mod tests {
     }
 
     // 8.3.5 — Timeline is empty on construction
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn timeline_empty_on_construction() {
         let (conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         assert!(conductor.transport.timeline.read().unwrap().is_empty());
     }
 
     // 8.3.5 — QueueEvent appends note-on and note-off to timeline
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn queue_event_appends_note_pair() {
         let (conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.queue_event(MidiEvent {
@@ -1668,7 +1668,7 @@ mod tests {
     }
 
     // 8.3.5 — Timeline remains sorted after multiple QueueEvent calls
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn queue_event_timeline_stays_sorted() {
         let (conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.queue_event(MidiEvent {
@@ -1700,7 +1700,7 @@ mod tests {
     }
 
     // 8.3.x — LoadMidi resets playhead to zero
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn load_midi_resets_playhead() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let path = std::path::PathBuf::from(concat!(
@@ -1731,7 +1731,7 @@ mod tests {
     }
 
     // 8.3.5 — LoadMidi with a valid fixture populates the timeline
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn load_midi_populates_timeline() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
@@ -1748,7 +1748,7 @@ mod tests {
     }
 
     // 8.3.6 — MidiDevices emits PortList
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn midi_devices_emits_port_list() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
@@ -1763,7 +1763,7 @@ mod tests {
     }
 
     // // 8.3.6 — MidiPort(None) emits ActivePort(None) and clears connection
-    // #[tokio::test]
+    // #[tokio::test(flavor = "multi_thread")]
     // async fn midi_port_none_clears_connection() {
     //     let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
     //     let mut handle = conductor.subscribe();
@@ -1777,7 +1777,7 @@ mod tests {
     //
 
     // MidiPortGet emits PortAssignments with both in and out assignments
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn midi_port_get_emits_assignments() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
@@ -1796,7 +1796,7 @@ mod tests {
     }
 
     // 8.3.6 — MidiPort(Some(invalid)) emits Error
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn midi_port_invalid_name_emits_error() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
@@ -1811,7 +1811,7 @@ mod tests {
     }
 
     // 8.3.6 — SendMessage with no port selected emits Error
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn send_message_no_port_emits_error() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
@@ -1823,7 +1823,7 @@ mod tests {
     }
 
     // 8.3.6 — SendMessage with invalid byte length emits Error
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn send_message_invalid_length_emits_error() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
@@ -1835,7 +1835,7 @@ mod tests {
     }
 
     // 8.3.8 — Conductor starts with input mode Off
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn input_mode_off_on_construction() {
         let (conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         assert_eq!(conductor.op.input_mode, InputMode::Off);
@@ -1845,7 +1845,7 @@ mod tests {
     }
 
     // 8.3.8 — Ignore with no active input is a no-op (no panic)
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn ignore_with_no_input_is_noop() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
@@ -1859,7 +1859,7 @@ mod tests {
     }
 
     // 8.3.8 — Record(stop) with no active capture emits Error
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn record_stop_without_start_emits_error() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let mut handle = conductor.subscribe();
@@ -1874,7 +1874,7 @@ mod tests {
     }
 
     // 8.3.8 — SetAutosavePath updates pre-roll path
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn set_autosave_path_updates_preroll() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let path = PathBuf::from("/tmp/test-autosave.mudl");
@@ -1885,7 +1885,7 @@ mod tests {
     }
 
     // 8.3.8 — MidiInputPort rejects unknown selector, state unchanged
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn midi_input_port_updates_state() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
 
@@ -1897,14 +1897,14 @@ mod tests {
     }
 
     // 8.3.8 — pre-roll is empty on construction
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn pre_roll_empty_on_construction() {
         let (conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         assert!(conductor.op.pre_roll.is_empty());
     }
 
     // 8.3.8 — handle_input_event feeds pre-roll when pre_roll_active
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn handle_input_event_feeds_preroll_when_active() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.op.pre_roll_active = true;
@@ -1918,7 +1918,7 @@ mod tests {
     }
 
     // 8.3.8 — handle_input_event does not feed pre-roll when inactive
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn handle_input_event_skips_preroll_when_inactive() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.op.pre_roll_active = false;
@@ -1932,7 +1932,7 @@ mod tests {
     }
 
     // 8.3.8 — handle_input_event feeds record buffer when recording
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn handle_input_event_feeds_record_buffer() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.op.record_buffer = Some(Vec::new());
@@ -1944,7 +1944,7 @@ mod tests {
         conductor.handle_input_event(event).await;
         assert_eq!(conductor.op.record_buffer.as_ref().unwrap().len(), 1);
     }
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn stop_sends_all_notes_off_on_all_channels() {
         let mock = MockMidiOutput::new();
         let messages = Arc::clone(&mock.messages);
@@ -1963,7 +1963,7 @@ mod tests {
     // ── Receive mode ─────────────────────────────────────────────────────────────
 
     // 8.4.1 — MidiCommand::Receive sets input_mode to Receive
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn receive_command_sets_input_mode() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
@@ -1983,7 +1983,7 @@ mod tests {
     }
 
     // 8.4.2 — Receive mode does not activate the pre-roll
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn receive_mode_does_not_activate_pre_roll() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
@@ -1996,7 +1996,7 @@ mod tests {
     }
 
     // 8.4.3 — handle_input_event in Receive mode increments received counter
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn receive_mode_increments_received_on_event() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.op.input_mode = InputMode::Receive {
@@ -2020,7 +2020,7 @@ mod tests {
     }
 
     // 8.4.4 — handle_input_event stops and resets to Off when count is reached
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn receive_mode_stops_at_count() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.op.input_mode = InputMode::Receive {
@@ -2042,7 +2042,7 @@ mod tests {
     }
 
     // 8.4.5 — check_receive_timeout is a no-op when mode is Off
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn check_receive_timeout_noop_when_off() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         assert_eq!(conductor.op.input_mode, InputMode::Off);
@@ -2052,7 +2052,7 @@ mod tests {
     }
 
     // 8.4.6 — check_receive_timeout fires when deadline is in the past
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn check_receive_timeout_fires_when_deadline_passed() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.op.input_mode = InputMode::Receive {
@@ -2086,7 +2086,7 @@ mod tests {
     }
 
     // 8.4.8 — Receive mode resets deadline on each event (idle timeout behaviour)
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn receive_mode_resets_deadline_on_event() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         let timeout = std::time::Duration::from_secs(2);
@@ -2123,7 +2123,7 @@ mod tests {
     }
 
     // 8.4.9 — send_raw_message accepts SysEx (variable length, > 3 bytes)
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn send_raw_message_accepts_sysex() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         // No output port open — expect an Error update, not a length rejection
@@ -2137,7 +2137,7 @@ mod tests {
     }
 
     // 8.4.10 — send_raw_message rejects empty payload
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn send_raw_message_rejects_empty() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor
