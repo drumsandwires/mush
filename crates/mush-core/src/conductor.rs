@@ -2069,7 +2069,7 @@ mod tests {
     }
 
     // 8.4.7 — check_receive_timeout does not fire when deadline is in the future
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn check_receive_timeout_does_not_fire_early() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
         conductor.op.input_mode = InputMode::Receive {
