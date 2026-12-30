@@ -136,7 +136,11 @@ pub struct ZmqSubscriber {
 
 impl ZmqSubscriber {
     pub fn connect(ctx: &Context, pub_addr: &str) -> Result<Self, TransportError> {
-        Ok(Self { ctx: ctx.clone(), pub_addr: pub_addr.to_owned(), sub: None })
+        Ok(Self {
+            ctx: ctx.clone(),
+            pub_addr: pub_addr.to_owned(),
+            sub: None,
+        })
     }
 
     /// Connects and waits for the subscription to propagate (same 50 ms
@@ -144,7 +148,11 @@ impl ZmqSubscriber {
     pub async fn connect_ready(ctx: &Context, pub_addr: &str) -> Result<Self, TransportError> {
         let sub = connect_sub(ctx, pub_addr).await?;
         tokio::time::sleep(Duration::from_millis(50)).await;
-        Ok(Self { ctx: ctx.clone(), pub_addr: pub_addr.to_owned(), sub: Some(sub) })
+        Ok(Self {
+            ctx: ctx.clone(),
+            pub_addr: pub_addr.to_owned(),
+            sub: Some(sub),
+        })
     }
 
     async fn ensure(&mut self) -> Result<(), TransportError> {
@@ -223,7 +231,11 @@ impl ZmqTransport {
     }
 }
 
-async fn bind_one<S: Socket>(ctx: &Context, sock: &mut S, addr: &str) -> Result<(), TransportError> {
+async fn bind_one<S: Socket>(
+    ctx: &Context,
+    sock: &mut S,
+    addr: &str,
+) -> Result<(), TransportError> {
     if addr.starts_with("inproc://") {
         let ep = sock.bind("tcp://127.0.0.1:0").await?;
         ctx.register(addr, ep.to_string());

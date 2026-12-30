@@ -1,7 +1,6 @@
 use assert_cmd::Command;
 use predicates::prelude::PredicateBooleanExt;
 use predicates::str as pstr;
-use std::path::Path;
 
 const MASH_PATH: &str = "../target/release/mash";
 const MISH_PATH: &str = "../target/release/mish";
@@ -301,7 +300,7 @@ fn test_mi_record_scale() -> Result<(), Box<dyn std::error::Error>> {
     let mut stdin = child.stdin.take().unwrap();
 
     writeln!(stdin, "port in \"{VIRMIDI_IN}\"")?;
-    writeln!(stdin, "record -p {}", &out_path.display())?;
+    writeln!(stdin, "record -p {}", out_path.display())?;
     stdin.flush()?;
 
     thread::sleep(Duration::from_millis(500));
