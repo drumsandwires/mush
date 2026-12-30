@@ -286,8 +286,9 @@ fn test_mi_record_scale() -> Result<(), Box<dyn std::error::Error>> {
     use std::thread;
     use std::time::Duration;
 
-    let out_path = "/tmp/mish-test-record.mudl";
-    let _ = std::fs::remove_file(out_path);
+    let out_dir = std::env::temp_dir();
+    let out_path = out_dir.join("mish-test-record.mudl");
+    let _ = std::fs::remove_file(&out_path);
 
     // Wire VirMIDI 1-1 OUT -> VirMIDI 1-0 IN
     Command::new("aconnect").args(["21:0", "20:0"]).status()?;
@@ -301,7 +302,7 @@ fn test_mi_record_scale() -> Result<(), Box<dyn std::error::Error>> {
     let mut stdin = child.stdin.take().unwrap();
 
     writeln!(stdin, "port in \"{VIRMIDI_IN}\"")?;
-    writeln!(stdin, "record -p {out_path}")?;
+    writeln!(stdin, "record -p {}", &out_path.display())?;
     stdin.flush()?;
 
     thread::sleep(Duration::from_millis(500));
@@ -349,9 +350,11 @@ fn test_mi_record_scale() -> Result<(), Box<dyn std::error::Error>> {
         stdout.contains("16 events saved"),
         "expected record confirmation in stdout: {stdout}"
     );
+
+    let out_fname = format!("{}", out_path.display());
     assert!(
-        std::path::Path::new(out_path).exists(),
-        "expected output file at {out_path}"
+        std::path::Path::new(&out_path).exists(),
+        "Output file does not exist: {out_fname}"
     );
 
     std::fs::remove_file(out_path)?;
@@ -599,19 +602,33 @@ fn test_mu_device_get_ok() {
 
 // ── existing trycmd banner tests ──────────────────────────────────────────────
 
+/// Path to a release binary, with `.exe` on Windows.
+fn release_bin(name: &str) -> std::path::PathBuf {
+    std::path::PathBuf::from(format!(
+        "../target/release/{name}{}",
+        std::env::consts::EXE_SUFFIX
+    ))
+}
+
 #[test]
 fn test_mash_banner() {
-    trycmd::TestCases::new().case("cmd/mash-banner.toml");
+    trycmd::TestCases::new()
+        .register_bin("mash", release_bin("mash"))
+        .case("cmd/mash-banner.toml");
 }
 
 #[test]
 fn test_mish_banner() {
-    trycmd::TestCases::new().case("cmd/mish-banner.toml");
+    trycmd::TestCases::new()
+        .register_bin("mish", release_bin("mish"))
+        .case("cmd/mish-banner.toml");
 }
 
 #[test]
 fn test_mush_banner() {
-    trycmd::TestCases::new().case("cmd/mush-banner.toml");
+    trycmd::TestCases::new()
+        .register_bin("mush", release_bin("mush"))
+        .case("cmd/mush-banner.toml");
 }
 
 #[test]
