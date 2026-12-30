@@ -444,14 +444,20 @@ fn test_mu_record_scale() -> Result<(), Box<dyn std::error::Error>> {
 
 // ── SP-9-14 save song.mudl ────────────────────────────────────────────────────
 
+/// The shell treats `\` as an escape, so type paths with `/`.
+fn shell_path(path: &std::path::Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
 #[test]
 fn test_mi_save_mudl_ok() {
     let out = std::env::temp_dir().join("mish-test-out.mudl");
+    let _ = std::fs::remove_file(&out);
     mish()
         .write_stdin(format!(
-            "load {}\nsave {}\nquit\n",
+            "load {}\nsave \"{}\"\nquit\n",
             fixture("test.mid"),
-            out.display()
+            shell_path(&out),
         ))
         .assert()
         .success()
@@ -464,11 +470,12 @@ fn test_mi_save_mudl_ok() {
 #[test]
 fn test_mu_save_mudl_ok() {
     let out = std::env::temp_dir().join("mush-test-out.mudl");
+    let _ = std::fs::remove_file(&out);
     mush()
         .write_stdin(format!(
-            "midi load {}\nmidi save {}\nquit\n",
+            "midi load {}\nmidi save \"{}\"\nquit\n",
             fixture("test.mid"),
-            out.display()
+            shell_path(&out),
         ))
         .assert()
         .success()
@@ -483,11 +490,13 @@ fn test_mu_save_mudl_ok() {
 #[test]
 fn test_mi_save_mid_ok() {
     let out = std::env::temp_dir().join("mish-test-out.mid");
+    // Remove any leftover, so an old file can't make the test pass.
+    let _ = std::fs::remove_file(&out);
     mish()
         .write_stdin(format!(
-            "load {}\nsave {}\nquit\n",
+            "load {}\nsave \"{}\"\nquit\n",
             fixture("test.mid"),
-            out.display()
+            shell_path(&out),
         ))
         .assert()
         .success()
@@ -500,11 +509,12 @@ fn test_mi_save_mid_ok() {
 #[test]
 fn test_mu_save_mid_ok() {
     let out = std::env::temp_dir().join("mush-test-out.mid");
+    let _ = std::fs::remove_file(&out);
     mush()
         .write_stdin(format!(
-            "midi load {}\nmidi save {}\nquit\n",
+            "midi load {}\nmidi save \"{}\"\nquit\n",
             fixture("test.mid"),
-            out.display()
+            shell_path(&out),
         ))
         .assert()
         .success()
