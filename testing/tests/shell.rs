@@ -22,10 +22,9 @@ fn mush() -> Command {
 }
 
 fn fixture(name: &str) -> String {
-    Path::new("fixtures")
-        .join(name)
-        .to_string_lossy()
-        .into_owned()
+    // Forward slash on purpose: this is typed into the shell, which
+    // treats `\` as an escape. Windows accepts `/` in file paths.
+    format!("fixtures/{name}")
 }
 
 // ── SP-9-1 version ───────────────────────────────────────────────────────────
