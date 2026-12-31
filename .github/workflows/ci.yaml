@@ -17,11 +17,11 @@ jobs:
   build:
     name: build + test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 45 || 30 }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - name: libzmq (Linux)                    # 9.2.1, must be first
         if: runner.os == 'Linux'
@@ -59,15 +59,3 @@ jobs:
         with:
           name: diagrams
           path: rendered/
-
-  # Windows builds with reduced functionality: there is no ZMQ transport yet
-  # (see #<windows-zmq-issue>). This job checks that it compiles. It runs no tests.
-  windows:
-    name: build (windows)
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo check --workspace --all-targets
