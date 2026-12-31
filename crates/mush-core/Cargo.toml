@@ -24,14 +24,16 @@ kdl = { workspace = true }
 midir = { workspace = true }
 crossterm       = { workspace = true, optional = true }
 futures    = { workspace = true }
+rmp-serde  = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 tmq = { workspace = true }
 libc = { workspace = true } 
-rmp-serde  = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = ["Win32_System_Threading"] }
+zeromq = { version = "0.6", default-features = false, features = ["tokio-runtime", "tcp-transport"] }
+bytes  = "1"
 
 [dev-dependencies]
 tempfile = "3"

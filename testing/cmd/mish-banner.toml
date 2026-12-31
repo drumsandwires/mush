@@ -1,4 +1,4 @@
-bin.path = "../target/release/mish"
+bin.name = "mish"
 stdin = "quit\n"
 
 status = "success"

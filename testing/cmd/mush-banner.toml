@@ -1,4 +1,4 @@
-bin.path = "../target/release/mush"
+bin.name = "mush"
 stdin = "quit\n"
 
 status = "success"
