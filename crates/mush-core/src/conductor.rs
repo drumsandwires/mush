@@ -118,6 +118,9 @@ pub(crate) struct ConductorState {
     /// has opened one. Dropping this closes the midir connection — RAII.
     pub(crate) midi_input: Option<MidiInputHandle>,
 
+    #[cfg(test)]
+    pub(crate) fake_input_port: Option<String>,
+
     /// Receiver for events forwarded from the MIDI input callback.
     pub(crate) input_rx: mpsc::Receiver<InputEvent>,
 
@@ -153,10 +156,13 @@ impl ConductorState {
             ticks_per_beat: 480,
             midi_connection: None,
             midi_input: None,
+            #[cfg(test)]
+            fake_input_port: None,
             input_rx,
             input_tx,
             pre_roll: PreRoll::new(),
             pre_roll_active: false,
+
             record_buffer: None,
             record_path: None,
             input_mode: InputMode::Off,
@@ -730,6 +736,13 @@ impl Conductor {
             self.op.pre_roll.set_autosave_path(Some(p));
         }
 
+        #[cfg(test)]
+        if let Some(name) = self.op.fake_input_port.clone() {
+            self.activate_input(MidiInputHandle::fake(), name, mode)
+                .await;
+            return;
+        }
+
         let (status_tx, _status_rx) = mpsc::channel::<MidiUpdate>(1);
 
         let result = match self.transport.state.config.midi_input_port() {
@@ -763,22 +776,24 @@ impl Conductor {
         match result {
             Err(e) => {
                 warn!(error = %e, "failed to open MIDI input");
+
                 self.emit_all(EngineUpdate::Midi(MidiUpdate::Error(format!(
                     "failed to open MIDI input: {e}"
                 ))))
                 .await;
             }
-            Ok((handle, opened_name)) => {
-                self.op.midi_input = Some(handle);
-                info!(port = %opened_name, ?mode, "MIDI input opened");
-                self.op.pre_roll_active = mode == InputMode::Listen;
-                self.op.input_mode = mode;
-                self.emit_all(EngineUpdate::Midi(MidiUpdate::ActiveInputPort(Some(
-                    opened_name,
-                ))))
-                .await;
-            }
+            Ok((handle, opened_name)) => self.activate_input(handle, opened_name, mode).await,
         }
+    }
+
+    // New method beside start_input:
+    async fn activate_input(&mut self, handle: MidiInputHandle, name: String, mode: InputMode) {
+        self.op.midi_input = Some(handle);
+        info!(port = %name, ?mode, "MIDI input opened");
+        self.op.pre_roll_active = mode == InputMode::Listen;
+        self.op.input_mode = mode;
+        self.emit_all(EngineUpdate::Midi(MidiUpdate::ActiveInputPort(Some(name))))
+            .await;
     }
 
     /// Close the MIDI input port and reset input state.
@@ -1966,6 +1981,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn receive_command_sets_input_mode() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
+        conductor.op.fake_input_port = Some("fake".into());
         conductor
             .handle_command(Command::Midi(MidiCommand::Receive {
                 count: Some(4),
@@ -1986,6 +2002,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn receive_mode_does_not_activate_pre_roll() {
         let (mut conductor, _q, _transport_tx, _audio_tx, _midi_tx) = make_conductor();
+        conductor.op.fake_input_port = Some("fake".into());
         conductor
             .handle_command(Command::Midi(MidiCommand::Receive {
                 count: Some(1),
@@ -1993,6 +2010,7 @@ mod tests {
             }))
             .await;
         assert!(!conductor.op.pre_roll_active);
+        assert!(matches!(conductor.op.input_mode, InputMode::Receive { .. }));
     }
 
     // 8.4.3 — handle_input_event in Receive mode increments received counter
