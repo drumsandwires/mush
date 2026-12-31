@@ -44,10 +44,15 @@ pub struct InputEvent {
 pub struct MidiInputHandle {
     /// Kept alive to hold the connection open.
     /// midir closes the port when this is dropped.
-    _connection: midir::MidiInputConnection<()>,
+    _connection: Option<midir::MidiInputConnection<()>>,
 }
 
 impl MidiInputHandle {
+    #[cfg(test)]
+    pub(crate) fn fake() -> Self {
+        Self { _connection: None }
+    }
+
     /// Open a MIDI input connection to the named port.
     ///
     /// Every received event is forwarded to `event_tx` as an
@@ -105,7 +110,7 @@ impl MidiInputHandle {
             })?;
 
         Ok(Self {
-            _connection: connection,
+            _connection: Some(connection),
         })
     }
 

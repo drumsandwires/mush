@@ -106,7 +106,10 @@ impl ZmqClient {
             self.dealer = Some(connect_dealer(&self.ctx, &self.cmd_addr).await?);
         }
         if self.sub.is_none() {
-            self.sub = Some(connect_sub(&self.ctx, &self.pub_addr).await?);
+            let sub = connect_sub(&self.ctx, &self.pub_addr).await?;
+            // PUB drops messages for subscribers it has not registered yet.
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            self.sub = Some(sub);
         }
         Ok(())
     }
