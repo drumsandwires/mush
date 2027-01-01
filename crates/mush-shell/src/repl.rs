@@ -124,7 +124,7 @@ pub async fn evaluate(client: &mut ZmqClient, input: &str) -> Response {
     if input.is_empty() {
         return Response::Empty;
     }
-    let tokens = match shlex::split(input) {
+    let tokens = match mush_core::ux::split::split_line(input) {
         Some(t) => t,
         None => {
             return Response::Output(

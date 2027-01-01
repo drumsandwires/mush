@@ -2239,6 +2239,7 @@ dependencies = [
  "reedline",
  "rmp-serde",
  "serde",
+ "shlex 2.0.1",
  "tempfile",
  "thiserror 2.0.21",
  "tmq",

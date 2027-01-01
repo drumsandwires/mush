@@ -4,4 +4,5 @@ pub mod format;
 pub mod live_view;
 pub mod shell;
 pub mod sink;
+pub mod split;
 pub mod subscription;

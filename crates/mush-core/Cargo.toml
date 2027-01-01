@@ -25,6 +25,7 @@ midir = { workspace = true }
 crossterm       = { workspace = true, optional = true }
 futures    = { workspace = true }
 rmp-serde  = { workspace = true }
+shlex = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 tmq = { workspace = true }
